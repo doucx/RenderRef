@@ -1,5 +1,9 @@
 # images
-packs/*/images/
+packs/
+
+# 默认图包
+!packs/wireframe-cube/pack.json
+!packs/simple-render-cube/pack.json
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
