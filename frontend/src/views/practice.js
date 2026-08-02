@@ -1,0 +1,129 @@
+import { getPackImageData } from '../api.js';
+
+export async function renderPractice(container, packId, settings, onExit) {
+  let images = [];
+  try {
+    images = await getPackImageData(packId);
+    if (settings.order === 'shuffle') {
+      images = [...images].sort(() => Math.random() - 0.5);
+    }
+  } catch (e) {
+    alert('加载练习数据失败: ' + e.message);
+    onExit();
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="practice-container">
+      <div class="timer-bar-container">
+        <div class="timer-bar-fill" id="timer-fill"></div>
+      </div>
+      <div class="image-frame">
+        <img id="practice-img" src="" alt="reference" />
+      </div>
+      <div class="info-badge" id="info-badge">
+        Loading...
+      </div>
+      <div class="control-bar">
+        <button class="btn btn-secondary" id="prev-btn">⏮️ (←)</button>
+        <button class="btn" id="pause-btn">⏸️ 暂停 (Space)</button>
+        <button class="btn btn-secondary" id="next-btn">⏭️ (→)</button>
+        <button class="btn btn-secondary" id="exit-btn">❌ (Esc)</button>
+      </div>
+    </div>
+  `;
+
+  const imgEl = container.querySelector('#practice-img');
+  const timerFill = container.querySelector('#timer-fill');
+  const infoBadge = container.querySelector('#info-badge');
+  const pauseBtn = container.querySelector('#pause-btn');
+
+  let currentIndex = 0;
+  let isPaused = false;
+  let startTime = Date.now();
+  let pausedTimeLeft = settings.duration * 1000;
+  let animFrameId = null;
+
+  function showImage(index) {
+    if (index < 0) index = images.length - 1;
+    if (index >= images.length) index = 0;
+    currentIndex = index;
+
+    const item = images[currentIndex];
+    imgEl.src = `/packs/${packId}/images/${item.filename}`;
+    infoBadge.innerHTML = `
+      <span>Pitch: ${item.pitch}°</span>
+      <span>Yaw: ${item.yaw}°</span>
+      <span>Roll: ${item.roll}°</span>
+      <span>焦距: ${item.focal_length}mm</span>
+      <span>[${currentIndex + 1}/${images.length}]</span>
+    `;
+
+    resetTimer();
+  }
+
+  function resetTimer() {
+    startTime = Date.now();
+    pausedTimeLeft = settings.duration * 1000;
+  }
+
+  function tick() {
+    if (!isPaused) {
+      const elapsed = Date.now() - startTime;
+      const remaining = pausedTimeLeft - elapsed;
+
+      if (remaining <= 0) {
+        showImage(currentIndex + 1);
+        return;
+      }
+
+      const pct = (remaining / (settings.duration * 1000)) * 100;
+      timerFill.style.width = `${pct}%`;
+    }
+    animFrameId = requestAnimationFrame(tick);
+  }
+
+  function togglePause() {
+    isPaused = !isPaused;
+    if (isPaused) {
+      pausedTimeLeft -= (Date.now() - startTime);
+      pauseBtn.textContent = '▶️ 继续 (Space)';
+    } else {
+      startTime = Date.now();
+      pauseBtn.textContent = '⏸️ 暂停 (Space)';
+    }
+  }
+
+  // 快捷键支持
+  function handleKeyDown(e) {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      togglePause();
+    } else if (e.code === 'ArrowRight') {
+      e.preventDefault();
+      showImage(currentIndex + 1);
+    } else if (e.code === 'ArrowLeft') {
+      e.preventDefault();
+      showImage(currentIndex - 1);
+    } else if (e.code === 'Escape') {
+      e.preventDefault();
+      cleanupAndExit();
+    }
+  }
+
+  function cleanupAndExit() {
+    if (animFrameId) cancelAnimationFrame(animFrameId);
+    window.removeEventListener('keydown', handleKeyDown);
+    onExit();
+  }
+
+  container.querySelector('#prev-btn').onclick = () => showImage(currentIndex - 1);
+  container.querySelector('#next-btn').onclick = () => showImage(currentIndex + 1);
+  container.querySelector('#pause-btn').onclick = togglePause;
+  container.querySelector('#exit-btn').onclick = cleanupAndExit;
+
+  window.addEventListener('keydown', handleKeyDown);
+
+  showImage(0);
+  animFrameId = requestAnimationFrame(tick);
+}
