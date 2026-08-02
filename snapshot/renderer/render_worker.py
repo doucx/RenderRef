@@ -32,6 +32,10 @@ def setup_scene(style_cfg):
     # 关键点：强制 View Transform 设为 'Standard'，防止 AgX / Filmic 将纯白 (1,1,1) 压为灰色
     scene.view_settings.view_transform = 'Standard'
 
+    if scene.world:
+        scene.world.use_nodes = False
+        scene.world.color = (1, 1, 1)
+
     shading = scene.display.shading
     mode = style_cfg.get("mode", "WIREFRAME_ONLY")
 
@@ -42,7 +46,7 @@ def setup_scene(style_cfg):
         shading.type = 'SOLID'
         shading.light = 'FLAT'
         shading.color_type = 'OBJECT'
-        shading.background_type = 'VIEWPORT'
+        shading.background_type = 'SINGLE'
         shading.background_color = (1, 1, 1)  # 纯白背景 #FFFFFF
 
         # 如果不显示隐藏边，生成一个白色的遮挡立方体（遮挡背面线框）
@@ -72,8 +76,8 @@ def setup_scene(style_cfg):
         shading.light = 'MATCAP'
         shading.show_cavity = True
         shading.cavity_type = 'BOTH'
-        shading.background_type = 'VIEWPORT'
-        shading.background_color = (1, 1, 1)
+        shading.background_type = 'SINGLE'
+        shading.background_color = (1, 1, 1)  # 纯白背景 #FFFFFF
 
     return camera
 

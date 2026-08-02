@@ -1,1 +1,1 @@
-{"meta_version": "1.0", "summary": "[WIP] fix: 修复 Workbench 渲染色调映射与无头模式线框渲染", "type": "plan", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785672959.5942736, "duration_ms": 0}}
+{"meta_version": "1.0", "summary": "[WIP] fix: 将 Workbench 背景类型修正为 'SINGLE' 以实现纯白背景", "type": "plan", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785673074.426686, "duration_ms": 0}}
