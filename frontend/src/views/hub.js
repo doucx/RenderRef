@@ -1,6 +1,7 @@
 import { getPacks, generatePack, importPack, getExportUrl } from '../api.js';
 
 import { deletePack, clearPackImages } from '../api.js';
+import { showToast } from '../utils/toast.js';
 
 export function renderHub(container, onStartConfig, onOpenProgress, onCreateNewPack, onEditPackConfig) {
   container.innerHTML = `
@@ -67,7 +68,7 @@ export function renderHub(container, onStartConfig, onOpenProgress, onCreateNewP
             await generatePack(btn.dataset.id);
             onOpenProgress(btn.dataset.id);
           } catch (e) {
-            alert('触发渲染失败: ' + e.message);
+            showToast('触发渲染失败: ' + e.message, 'error');
           }
         };
       });
@@ -89,10 +90,10 @@ export function renderHub(container, onStartConfig, onOpenProgress, onCreateNewP
           if (confirm(`确定要清除图包 [${btn.dataset.id}] 已生成的渲染图片吗？`)) {
             try {
               await clearPackImages(btn.dataset.id);
-              alert('图片已清除');
+              showToast('图片已清除', 'success');
               loadPacks();
             } catch (err) {
-              alert('清除失败: ' + err.message);
+              showToast('清除失败: ' + err.message, 'error');
             }
           }
         };
@@ -103,10 +104,10 @@ export function renderHub(container, onStartConfig, onOpenProgress, onCreateNewP
           if (confirm(`⚠️ 确定要彻底删除图包 [${btn.dataset.id}] 及其所有相关文件吗？此操作不可恢复！`)) {
             try {
               await deletePack(btn.dataset.id);
-              alert('图包删除成功！');
+              showToast('图包删除成功！', 'success');
               loadPacks();
             } catch (err) {
-              alert('删除失败: ' + err.message);
+              showToast('删除失败: ' + err.message, 'error');
             }
           }
         };
@@ -124,10 +125,10 @@ export function renderHub(container, onStartConfig, onOpenProgress, onCreateNewP
     if (!file) return;
     try {
       await importPack(file);
-      alert('图包导入成功！');
+      showToast('图包导入成功！', 'success');
       loadPacks();
     } catch (err) {
-      alert('导入失败: ' + err.message);
+      showToast('导入失败: ' + err.message, 'error');
     }
   };
 

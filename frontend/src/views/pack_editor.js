@@ -1,4 +1,5 @@
 import { createPack, updatePack, getPacks } from '../api.js';
+import { showToast } from '../utils/toast.js';
 
 export async function renderPackEditor(container, packId, onSaveSuccess, onCancel) {
   const isNew = !packId;
@@ -32,7 +33,7 @@ export async function renderPackEditor(container, packId, onSaveSuccess, onCance
         isRendered = !!existing.is_rendered;
       }
     } catch (e) {
-      alert('加载图包配置失败: ' + e.message);
+      showToast('加载图包配置失败: ' + e.message, 'error');
       onCancel();
       return;
     }
@@ -132,10 +133,10 @@ export async function renderPackEditor(container, packId, onSaveSuccess, onCance
   container.querySelector('#save-btn').onclick = async () => {
     try {
       const targetId = isNew ? container.querySelector('#input-id').value.trim() : packId;
-      if (!targetId) return alert('请输入有效的图包 ID');
+      if (!targetId) return showToast('请输入有效的图包 ID', 'warning');
 
       const name = container.querySelector('#input-name').value.trim();
-      if (!name) return alert('请输入图包名称');
+      if (!name) return showToast('请输入图包名称', 'warning');
 
       const description = container.querySelector('#input-desc').value.trim();
       const count = parseInt(container.querySelector('#input-count').value) || 30;
@@ -176,7 +177,7 @@ export async function renderPackEditor(container, packId, onSaveSuccess, onCance
 
       if (isNew) {
         await createPack(updatedPackData);
-        alert('新建图包成功！');
+        showToast('新建图包成功！', 'success');
         onSaveSuccess(targetId);
       } else {
         let clearRendered = false;
@@ -184,11 +185,11 @@ export async function renderPackEditor(container, packId, onSaveSuccess, onCance
           clearRendered = confirm('检测到当前图包已有生成的图片。修改配置后，是否删除现有的渲染图片？\n\n点击“确定”将删除已生成的图片；点击“取消”将仅更新配置。');
         }
         await updatePack(targetId, updatedPackData, clearRendered);
-        alert('更新配置成功！');
+        showToast('更新配置成功！', 'success');
         onSaveSuccess(targetId);
       }
     } catch (err) {
-      alert('保存失败: ' + err.message);
+      showToast('保存失败: ' + err.message, 'error');
     }
   };
 }

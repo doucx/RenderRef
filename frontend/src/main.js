@@ -1,5 +1,6 @@
 import './style.css';
 import { subscribeProgress } from './api.js';
+import { showToast } from './utils/toast.js';
 import { renderHub } from './views/hub.js';
 import { renderConfig } from './views/config.js';
 import { renderPractice } from './views/practice.js';
@@ -52,7 +53,7 @@ subscribeProgress((msg) => {
       if (hubController) hubController.reload();
     }, 1000);
   } else if (msg.status === 'FAILED' || msg.status === 'ERROR') {
-    alert('渲染出错了: ' + (msg.message || '未知错误'));
+    showToast('渲染出错了: ' + (msg.message || '未知错误'), 'error');
     modal.style.display = 'none';
   }
 });
