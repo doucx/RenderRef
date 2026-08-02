@@ -30,7 +30,11 @@ export function getExportUrl(packId, mode = 'config') {
 
 export async function getPackImageData(packId) {
   const res = await fetch(`/packs/${packId}/images/data.json`);
-  if (!res.ok) throw new Error('Failed to load image metadata');
+  if (!res.ok) throw new Error('读取图包元数据失败 (HTTP ' + res.status + ')');
+  const contentType = res.headers.get('content-type');
+  if (!contentType || !contentType.includes('application/json')) {
+    throw new Error('未找到该图包的图片数据，请先点击“生成图片”');
+  }
   return res.json();
 }
 

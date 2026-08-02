@@ -9,6 +9,11 @@ export default defineConfig({
         target: 'http://127.0.0.1:8000',
         changeOrigin: true
       },
+      // 代理静态图包资源
+      '/packs': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true
+      },
       // 代理后端 WebSocket
       '/api/ws': {
         target: 'ws://127.0.0.1:8000',
