@@ -1,376 +1,790 @@
-好的！我们将构建后端 FastAPI 守护进程，涵盖：
-1. **`backend/ws_manager.py`**：WebSocket 连接管理与广播工具。
-2. **`backend/pack_manager.py`**：图包检索、数据合并、解压与导出工具。
-3. **`backend/main.py`**：FastAPI REST API 路由、静态文件挂载、Blender 无头子进程调度与 WebSocket 进度推送。
-4. **`requirements.txt`**：后端 Python 依赖声明。
+收到！我们将全面构建前端界面，完成阶段三的所有目标。这包括：
 
-## [WIP] feat: 实现后端 FastAPI 服务与 WebSocket 协同机制
+1. **`frontend/src/api.js`**：封装后端 REST API 与 WebSocket 连接。
+2. **`frontend/src/style.css`**：专为画画练习设计的极简暗黑风格 UI 样式。
+3. **`frontend/src/views/hub.js`**：图包大厅，支持展示卡片、导入/导出图包及渲染进度弹窗。
+4. **`frontend/src/views/config.js`**：速写练习设置，支持时间间隔（15s, 30s, 60s, 120s）与播放顺序设置。
+5. **`frontend/src/views/practice.js`**：Line of Action 风格练习视图，包含倒计时进度条、悬浮信息面板、快捷键控制（`Space`, `←`, `→`, `Esc`）。
+6. **`frontend/src/main.js`**：应用总控路由与视图调度。
+
+## [WIP] feat: 实现前端单页应用 (SPA) 与 Line of Action 风格练习器
 
 ### 用户需求
 
-按照 RenderRef v0.1 白皮书第 4 节规范，构建基于 FastAPI 的后端守护进程，实现 REST API 路由（图包检索、导入导出、触发渲染）、静态图包读取、及通过 WebSocket 实时推送 Blender 渲染进度的功能。
+按照 RenderRef v0.1 白皮书第 5 节规范，实现全套前端 UI。包含图包管理大厅 (Pack Hub)、练习参数配置 (Session Config) 和高效率速写练习界面 (Practice Session)，并提供全套强制快捷键响应。
 
 ### 评论
 
-后端是前端与 Blender 无头子进程之间的桥梁。通过异步子进程 (`asyncio.create_subprocess_exec`) 捕获 `render_worker.py` 的 `stdout` 并及时解析 JSON 进度广播到 WebSocket，保证了系统高响应性与零阻塞特性。
+前端速写练习体验的核心是“零阻塞”与“极简沉浸感”。无缝的动画过渡、顶部全宽倒计时、悬浮角度标签（Info Badge）以及完全不打扰绘画体验的键盘快捷键（空格暂停、右键跳过、Esc退出），能帮助练习者完全沉浸在空间几何透视速写中。
 
 ### 目标
 
-1. 实现 `backend/ws_manager.py`：管理 WebSocket 客户端连接与广播。
-2. 实现 `backend/pack_manager.py`：负责扫描 `/packs` 目录下的图包元数据（包含 `is_rendered` 和 `image_count` 衍生状态），并支持配置文件与 Zip 图包的导入导出。
-3. 实现 `backend/main.py`：
-   - 挂载 `/packs` 静态文件路径，允许前端直接加载图片。
-   - `GET /api/packs` 列出图包。
-   - `POST /api/packs/generate` 启动异步后台渲染任务。
-   - `POST /api/packs/import` & `GET /api/packs/:id/export` 导入导出。
-   - `WS /api/ws/progress` 提供 WebSocket 进度推送。
-4. 提供 `requirements.txt` 配置后端依赖。
+1. 编写 `frontend/src/api.js` 实现 REST 与 WS 通信。
+2. 编写 `frontend/src/style.css` 提供暗黑主题样式与浮动控制栏效果。
+3. 实现 `frontend/src/views/hub.js`（图包大厅、卡片管理、渲染弹窗）。
+4. 实现 `frontend/src/views/config.js`（练习时长与乱序设置）。
+5. 实现 `frontend/src/views/practice.js`（图片循环展示、实时计时器、键盘监听）。
+6. 更新 `frontend/src/main.js` 串联整套应用工作流。
 
 ### 基本原理
 
-利用 FastAPI 的 `BackgroundTasks` 或 `asyncio` 协程异步调用 Blender 命令，逐行读取子进程标准输出流。匹配到渲染进度 JSON 时，即刻通过 `ws_manager` 广播给前端，做到高并发且不阻塞 HTTP 响应。
+采用无依赖的原生 ES Modules 架构，以简单高效的视图切换器（State-based Router）驱动三大页面。监听全局 `keydown` 事件捕获速写快捷键，并通过 `requestAnimationFrame` 驱动平滑的倒计时进度条更新。
 
 ### 标签
 
-#intent/build #flow/ready #priority/high #comp/runtime #concept/executor #concept/sync #scope/api #ai/instruct #task/domain/backend #task/object/fastapi-server #task/action/implementation #task/state/continue #task/status/active
+#intent/build #flow/ready #priority/high #comp/cli #concept/ui #scope/ux #ai/instruct #task/domain/ui #task/object/frontend-app #task/action/implementation #task/state/continue #task/status/active
 
 ---
 
 ### Script
 
-#### Acts 1: 声明后端 Python 依赖项
+#### Acts 1: 实现 API 客户端库 (`frontend/src/api.js`)
 
 ~~~~~act
 write_file
-requirements.txt
+frontend/src/api.js
 ~~~~~
-~~~~~text
-fastapi>=0.100.0
-uvicorn[standard]>=0.22.0
-python-multipart>=0.0.6
-websockets>=11.0
+~~~~~javascript
+export async function getPacks() {
+  const res = await fetch('/api/packs');
+  if (!res.ok) throw new Error('Failed to fetch packs');
+  return res.json();
+}
+
+export async function generatePack(packId) {
+  const res = await fetch(`/api/packs/${packId}/generate`, { method: 'POST' });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.detail || 'Failed to start generation');
+  }
+  return res.json();
+}
+
+export async function importPack(file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  const res = await fetch('/api/packs/import', {
+    method: 'POST',
+    body: formData,
+  });
+  if (!res.ok) throw new Error('Failed to import pack');
+  return res.json();
+}
+
+export function getExportUrl(packId, mode = 'config') {
+  return `/api/packs/${packId}/export?mode=${mode}`;
+}
+
+export async function getPackImageData(packId) {
+  const res = await fetch(`/packs/${packId}/images/data.json`);
+  if (!res.ok) throw new Error('Failed to load image metadata');
+  return res.json();
+}
+
+export function subscribeProgress(onMessage) {
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const wsUrl = `${protocol}//${window.location.host}/api/ws/progress`;
+  const socket = new WebSocket(wsUrl);
+
+  socket.onmessage = (event) => {
+    try {
+      const data = JSON.parse(event.data);
+      onMessage(data);
+    } catch (e) {
+      console.error('WS parse error', e);
+    }
+  };
+
+  return socket;
+}
 ~~~~~
 
-#### Acts 2: 实现 WebSocket 连接管理器 (`backend/ws_manager.py`)
+#### Acts 2: 实现暗黑模式样式系统 (`frontend/src/style.css`)
 
 ~~~~~act
 write_file
-backend/ws_manager.py
+frontend/src/style.css
 ~~~~~
-~~~~~python
-from typing import List
-from fastapi import WebSocket
+~~~~~css
+:root {
+  --bg-color: #121214;
+  --surface-color: #1e1e22;
+  --surface-hover: #2a2a30;
+  --primary-color: #6366f1;
+  --primary-hover: #4f46e5;
+  --text-main: #f3f4f6;
+  --text-muted: #9ca3af;
+  --border-color: #374151;
+  --accent-green: #10b981;
+}
 
-class ConnectionManager:
-    def __init__(self):
-        self.active_connections: List[WebSocket] = []
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
 
-    async def connect(self, websocket: WebSocket):
-        await websocket.accept()
-        self.active_connections.append(websocket)
+body {
+  background-color: var(--bg-color);
+  color: var(--text-main);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
 
-    def disconnect(self, websocket: WebSocket):
-        if websocket in self.active_connections:
-            self.active_connections.remove(websocket)
+#app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
 
-    async def broadcast(self, message: dict):
-        for connection in list(self.active_connections):
-            try:
-                await connection.send_json(message)
-            except Exception:
-                self.disconnect(connection)
+/* Header */
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 2rem;
+  background-color: var(--surface-color);
+  border-bottom: 1px solid var(--border-color);
+}
 
-manager = ConnectionManager()
+.app-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  background: linear-gradient(135deg, #818cf8, #c084fc);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.btn {
+  background-color: var(--primary-color);
+  color: white;
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  font-weight: 500;
+  transition: all 0.2s;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.btn:hover {
+  background-color: var(--primary-hover);
+}
+
+.btn-secondary {
+  background-color: transparent;
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+
+.btn-secondary:hover {
+  background-color: var(--surface-hover);
+}
+
+/* Pack Hub */
+.hub-container {
+  padding: 2rem;
+  max-width: 1200px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.pack-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+
+.pack-card {
+  background-color: var(--surface-color);
+  border: 1px solid var(--border-color);
+  border-radius: 0.75rem;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  transition: transform 0.2s, border-color 0.2s;
+}
+
+.pack-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--primary-color);
+}
+
+.pack-title {
+  font-size: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.pack-desc {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  margin-bottom: 1rem;
+  line-height: 1.4;
+}
+
+.pack-meta {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  align-items: center;
+}
+
+.badge {
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.badge-green {
+  background-color: rgba(16, 185, 129, 0.15);
+  color: var(--accent-green);
+}
+
+.badge-yellow {
+  background-color: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+}
+
+.pack-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* Practice View */
+.practice-container {
+  position: fixed;
+  inset: 0;
+  background-color: #000;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  z-index: 100;
+  user-select: none;
+}
+
+.timer-bar-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
+.timer-bar-fill {
+  height: 100%;
+  background-color: var(--primary-color);
+  width: 100%;
+  transition: width 0.1s linear;
+}
+
+.image-frame {
+  max-width: 90vw;
+  max-height: 85vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.image-frame img {
+  max-width: 100%;
+  max-height: 85vh;
+  object-fit: contain;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5);
+}
+
+.info-badge {
+  position: absolute;
+  bottom: 2rem;
+  left: 2rem;
+  background: rgba(30, 30, 34, 0.85);
+  backdrop-filter: blur(8px);
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-color);
+  font-family: monospace;
+  font-size: 0.875rem;
+  display: flex;
+  gap: 1rem;
+}
+
+.control-bar {
+  position: absolute;
+  bottom: 2rem;
+  background: rgba(30, 30, 34, 0.85);
+  backdrop-filter: blur(8px);
+  padding: 0.5rem 1rem;
+  border-radius: 2rem;
+  border: 1px solid var(--border-color);
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+/* Modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.7);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 200;
+}
+
+.modal-content {
+  background: var(--surface-color);
+  border: 1px solid var(--border-color);
+  padding: 2rem;
+  border-radius: 0.75rem;
+  width: 400px;
+  max-width: 90%;
+}
+
+.progress-bar {
+  height: 10px;
+  background: var(--border-color);
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 1rem 0;
+}
+
+.progress-fill {
+  height: 100%;
+  background: var(--primary-color);
+  width: 0%;
+  transition: width 0.3s ease;
+}
 ~~~~~
 
-#### Acts 3: 实现图包管理器 (`backend/pack_manager.py`)
-
-用于图包目录扫描、计算渲染状态及导入导出逻辑。
+#### Acts 3: 实现图包大厅视图 (`frontend/src/views/hub.js`)
 
 ~~~~~act
 write_file
-backend/pack_manager.py
+frontend/src/views/hub.js
 ~~~~~
-~~~~~python
-import json
-import shutil
-import zipfile
-from pathlib import Path
-from typing import List, Dict, Any, Optional
+~~~~~javascript
+import { getPacks, generatePack, importPack, getExportUrl } from '../api.js';
 
-PACKS_DIR = Path(__file__).resolve().parent.parent / "packs"
+export function renderHub(container, onStartConfig, onOpenProgress) {
+  container.innerHTML = `
+    <header class="app-header">
+      <div class="app-title">RenderRef</div>
+      <label class="btn btn-secondary">
+        📥 导入图包
+        <input type="file" id="import-input" accept=".json,.zip,.rrpack" style="display:none" />
+      </label>
+    </header>
+    <main class="hub-container">
+      <h2>练习图包</h2>
+      <div class="pack-grid" id="pack-grid">
+        <p>加载中...</p>
+      </div>
+    </main>
+  `;
 
-def get_packs_dir() -> Path:
-    PACKS_DIR.mkdir(parents=True, exist_ok=True)
-    return PACKS_DIR
+  const packGrid = container.querySelector('#pack-grid');
+  const importInput = container.querySelector('#import-input');
 
-def list_packs() -> List[Dict[str, Any]]:
-    packs_dir = get_packs_dir()
-    result = []
-    if not packs_dir.exists():
-        return result
+  async function loadPacks() {
+    try {
+      const packs = await getPacks();
+      packGrid.innerHTML = packs.map(pack => `
+        <div class="pack-card">
+          <div>
+            <div class="pack-title">${pack.name}</div>
+            <div class="pack-desc">${pack.description}</div>
+            <div class="pack-meta">
+              <span class="badge ${pack.is_rendered ? 'badge-green' : 'badge-yellow'}">
+                ${pack.is_rendered ? `已生成 (${pack.image_count} 张)` : '未生成'}
+              </span>
+            </div>
+          </div>
+          <div class="pack-actions">
+            ${pack.is_rendered ? `
+              <button class="btn start-btn" data-id="${pack.id}">🚀 开始练习</button>
+            ` : `
+              <button class="btn gen-btn" data-id="${pack.id}">⚡ 生成图片</button>
+            `}
+            <button class="btn btn-secondary export-cfg-btn" data-id="${pack.id}">导出配置</button>
+            ${pack.is_rendered ? `
+              <button class="btn btn-secondary export-full-btn" data-id="${pack.id}">导出完整包</button>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
 
-    for item in packs_dir.iterdir():
-        if item.is_dir():
-            pack_json_path = item / "pack.json"
-            if pack_json_path.exists():
-                try:
-                    with open(pack_json_path, "r", encoding="utf-8") as f:
-                        data = json.load(f)
-                    
-                    images_dir = item / "images"
-                    data_json = images_dir / "data.json"
-                    
-                    is_rendered = data_json.exists()
-                    image_count = 0
-                    if is_rendered:
-                        try:
-                            with open(data_json, "r", encoding="utf-8") as df:
-                                images_data = json.load(df)
-                                image_count = len(images_data)
-                        except Exception:
-                            is_rendered = False
+      // 绑定事件
+      packGrid.querySelectorAll('.start-btn').forEach(btn => {
+        btn.onclick = () => onStartConfig(btn.dataset.id);
+      });
 
-                    data["is_rendered"] = is_rendered
-                    data["image_count"] = image_count
-                    result.append(data)
-                except Exception:
-                    pass
-    return result
+      packGrid.querySelectorAll('.gen-btn').forEach(btn => {
+        btn.onclick = async () => {
+          try {
+            await generatePack(btn.dataset.id);
+            onOpenProgress(btn.dataset.id);
+          } catch (e) {
+            alert('触发渲染失败: ' + e.message);
+          }
+        };
+      });
 
-def get_pack(pack_id: str) -> Optional[Dict[str, Any]]:
-    packs = list_packs()
-    for p in packs:
-        if p.get("id") == pack_id:
-            return p
-    return None
+      packGrid.querySelectorAll('.export-cfg-btn').forEach(btn => {
+        btn.onclick = () => window.location.href = getExportUrl(btn.dataset.id, 'config');
+      });
 
-def import_pack_file(file_path: Path) -> Dict[str, Any]:
-    packs_dir = get_packs_dir()
-    if file_path.suffix == ".json":
-        with open(file_path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        pack_id = data.get("id")
-        if not pack_id:
-            raise ValueError("Invalid pack.json: missing 'id'")
-        target_dir = packs_dir / pack_id
-        target_dir.mkdir(parents=True, exist_ok=True)
-        shutil.copy(file_path, target_dir / "pack.json")
-        return data
-    elif file_path.suffix in [".zip", ".rrpack"]:
-        with zipfile.ZipFile(file_path, 'r') as zip_ref:
-            zip_ref.extractall(packs_dir)
-        return {"status": "success"}
-    else:
-        raise ValueError("Unsupported format")
+      packGrid.querySelectorAll('.export-full-btn').forEach(btn => {
+        btn.onclick = () => window.location.href = getExportUrl(btn.dataset.id, 'full');
+      });
+
+    } catch (e) {
+      packGrid.innerHTML = `<p style="color:red">加载图包失败: ${e.message}</p>`;
+    }
+  }
+
+  importInput.onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      await importPack(file);
+      alert('图包导入成功！');
+      loadPacks();
+    } catch (err) {
+      alert('导入失败: ' + err.message);
+    }
+  };
+
+  loadPacks();
+  return { reload: loadPacks };
+}
 ~~~~~
 
-#### Acts 4: 实现 FastAPI 主服务器与子进程调度 (`backend/main.py`)
+#### Acts 4: 实现练习设置视图 (`frontend/src/views/config.js`)
 
 ~~~~~act
 write_file
-backend/main.py
+frontend/src/views/config.js
 ~~~~~
-~~~~~python
-import os
-import io
-import sys
-import json
-import asyncio
-import zipfile
-from pathlib import Path
-from fastapi import FastAPI, BackgroundTasks, WebSocket, WebSocketDisconnect, UploadFile, File, HTTPException
-from fastapi.staticfiles import StaticFiles
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+~~~~~javascript
+export function renderConfig(container, packId, onStartSession, onBack) {
+  container.innerHTML = `
+    <header class="app-header">
+      <button class="btn btn-secondary" id="back-btn">← 返回大厅</button>
+      <div class="app-title">练习参数设置</div>
+      <div></div>
+    </header>
+    <main class="hub-container" style="max-width: 600px;">
+      <div class="pack-card">
+        <h3 style="margin-bottom: 1.5rem;">⚙️ 配置选项 (${packId})</h3>
+        
+        <div style="margin-bottom: 1.5rem;">
+          <label style="display:block; margin-bottom: 0.5rem; font-weight:600;">单张展示时长</label>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;" id="time-options">
+            <button class="btn btn-secondary time-btn" data-val="15">15秒</button>
+            <button class="btn time-btn" data-val="30">30秒</button>
+            <button class="btn btn-secondary time-btn" data-val="60">60秒</button>
+            <button class="btn btn-secondary time-btn" data-val="120">120秒</button>
+          </div>
+        </div>
 
-from backend.ws_manager import manager
-from backend import pack_manager
+        <div style="margin-bottom: 2rem;">
+          <label style="display:block; margin-bottom: 0.5rem; font-weight:600;">播放顺序</label>
+          <select id="order-select" style="width:100%; padding:0.5rem; background:var(--bg-color); color:white; border:1px solid var(--border-color); border-radius:0.375rem;">
+            <option value="shuffle">🎲 随机打乱 (Shuffle)</option>
+            <option value="sequential">➡️ 顺序播放 (Sequential)</option>
+          </select>
+        </div>
 
-app = FastAPI(title="RenderRef Backend API", version="0.1.0")
+        <button class="btn" id="start-session-btn" style="width:100%; justify-content:center; padding:0.75rem;">进入练习</button>
+      </div>
+    </main>
+  `;
 
-# 跨域设置，支持 Vite 前端服务调用
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+  let selectedTime = 30;
 
-packs_path = pack_manager.get_packs_dir()
-# 挂载静态资源，便于前端直接通过 /packs/<pack_id>/images/xxx.png 读取
-app.mount("/packs", StaticFiles(directory=str(packs_path)), name="packs")
+  const timeBtns = container.querySelectorAll('.time-btn');
+  timeBtns.forEach(btn => {
+    btn.onclick = () => {
+      timeBtns.forEach(b => {
+        b.classList.remove('btn');
+        b.classList.add('btn-secondary');
+      });
+      btn.classList.remove('btn-secondary');
+      btn.classList.add('btn');
+      selectedTime = parseInt(btn.dataset.val);
+    };
+  });
 
-active_tasks = {}
+  container.querySelector('#back-btn').onclick = onBack;
+  container.querySelector('#start-session-btn').onclick = () => {
+    const order = container.querySelector('#order-select').value;
+    onStartSession({ duration: selectedTime, order });
+  };
+}
+~~~~~
 
-async def run_blender_render(pack_id: str):
-    pack_dir = packs_path / pack_id
-    config_file = pack_dir / "pack.json"
-    if not config_file.exists():
-        await manager.broadcast({
-            "task_id": pack_id,
-            "status": "ERROR",
-            "message": f"Config not found for pack {pack_id}"
-        })
-        active_tasks.pop(pack_id, None)
-        return
+#### Acts 5: 实现速写练习视图与快捷键支持 (`frontend/src/views/practice.js`)
 
-    renderer_script = Path(__file__).resolve().parent.parent / "renderer" / "render_worker.py"
-    
-    cmd = [
-        "blender",
-        "--background",
-        "--python", str(renderer_script),
-        "--",
-        "--config", str(config_file)
-    ]
+包含核心练习 UI、`requestAnimationFrame` 定时器与强制快捷键体系（Space, ArrowLeft, ArrowRight, Escape）。
 
-    await manager.broadcast({
-        "task_id": pack_id,
-        "status": "STARTING",
-        "current": 0,
-        "total": 0,
-        "percentage": 0.0
-    })
+~~~~~act
+write_file
+frontend/src/views/practice.js
+~~~~~
+~~~~~javascript
+import { getPackImageData } from '../api.js';
 
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            *cmd,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.STDOUT
-        )
+export async function renderPractice(container, packId, settings, onExit) {
+  let images = [];
+  try {
+    images = await getPackImageData(packId);
+    if (settings.order === 'shuffle') {
+      images = [...images].sort(() => Math.random() - 0.5);
+    }
+  } catch (e) {
+    alert('加载练习数据失败: ' + e.message);
+    onExit();
+    return;
+  }
 
-        while True:
-            line = await proc.stdout.readline()
-            if not line:
-                break
-            line_str = line.decode("utf-8", errors="replace").strip()
-            if line_str.startswith("{") and line_str.endswith("}"):
-                try:
-                    data = json.loads(line_str)
-                    if data.get("type") == "PROGRESS":
-                        curr = data.get("current", 0)
-                        tot = data.get("total", 1)
-                        await manager.broadcast({
-                            "task_id": pack_id,
-                            "status": "RENDERING",
-                            "current": curr,
-                            "total": tot,
-                            "current_file": data.get("file", ""),
-                            "percentage": round((curr / tot) * 100, 1)
-                        })
-                    elif data.get("type") == "FINISHED":
-                        await manager.broadcast({
-                            "task_id": pack_id,
-                            "status": "COMPLETED",
-                            "current": data.get("total"),
-                            "total": data.get("total"),
-                            "percentage": 100.0
-                        })
-                except json.JSONDecodeError:
-                    pass
+  container.innerHTML = `
+    <div class="practice-container">
+      <div class="timer-bar-container">
+        <div class="timer-bar-fill" id="timer-fill"></div>
+      </div>
+      <div class="image-frame">
+        <img id="practice-img" src="" alt="reference" />
+      </div>
+      <div class="info-badge" id="info-badge">
+        Loading...
+      </div>
+      <div class="control-bar">
+        <button class="btn btn-secondary" id="prev-btn">⏮️ (←)</button>
+        <button class="btn" id="pause-btn">⏸️ 暂停 (Space)</button>
+        <button class="btn btn-secondary" id="next-btn">⏭️ (→)</button>
+        <button class="btn btn-secondary" id="exit-btn">❌ (Esc)</button>
+      </div>
+    </div>
+  `;
 
-        await proc.wait()
-        if proc.returncode != 0:
-            await manager.broadcast({
-                "task_id": pack_id,
-                "status": "FAILED",
-                "message": f"Blender exited with code {proc.returncode}"
-            })
-        else:
-            await manager.broadcast({
-                "task_id": pack_id,
-                "status": "FINISHED",
-                "percentage": 100.0
-            })
-    except Exception as e:
-        await manager.broadcast({
-            "task_id": pack_id,
-            "status": "ERROR",
-            "message": str(e)
-        })
-    finally:
-        active_tasks.pop(pack_id, None)
+  const imgEl = container.querySelector('#practice-img');
+  const timerFill = container.querySelector('#timer-fill');
+  const infoBadge = container.querySelector('#info-badge');
+  const pauseBtn = container.querySelector('#pause-btn');
 
-@app.get("/api/packs")
-async def get_packs():
-    return pack_manager.list_packs()
+  let currentIndex = 0;
+  let isPaused = false;
+  let startTime = Date.now();
+  let pausedTimeLeft = settings.duration * 1000;
+  let animFrameId = null;
 
-@app.post("/api/packs/{pack_id}/generate")
-async def generate_pack(pack_id: str, background_tasks: BackgroundTasks):
-    if pack_id in active_tasks:
-        raise HTTPException(status_code=400, detail="Rendering already in progress for this pack")
-    pack = pack_manager.get_pack(pack_id)
-    if not pack:
-        raise HTTPException(status_code=404, detail="Pack not found")
+  function showImage(index) {
+    if (index < 0) index = images.length - 1;
+    if (index >= images.length) index = 0;
+    currentIndex = index;
 
-    active_tasks[pack_id] = True
-    background_tasks.add_task(run_blender_render, pack_id)
-    return {"status": "started", "pack_id": pack_id}
+    const item = images[currentIndex];
+    imgEl.src = `/packs/${packId}/images/${item.filename}`;
+    infoBadge.innerHTML = `
+      <span>Pitch: ${item.pitch}°</span>
+      <span>Yaw: ${item.yaw}°</span>
+      <span>Roll: ${item.roll}°</span>
+      <span>焦距: ${item.focal_length}mm</span>
+      <span>[${currentIndex + 1}/${images.length}]</span>
+    `;
 
-@app.post("/api/packs/import")
-async def import_pack(file: UploadFile = File(...)):
-    temp_path = packs_path / file.filename
-    try:
-        with open(temp_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
-        res = pack_manager.import_pack_file(temp_path)
-        return {"status": "ok", "data": res}
-    finally:
-        if temp_path.exists():
-            temp_path.unlink()
+    resetTimer();
+  }
 
-@app.get("/api/packs/{pack_id}/export")
-async def export_pack(pack_id: str, mode: str = "config"):
-    pack_dir = packs_path / pack_id
-    if not pack_dir.exists():
-        raise HTTPException(status_code=404, detail="Pack not found")
+  function resetTimer() {
+    startTime = Date.now();
+    pausedTimeLeft = settings.duration * 1000;
+  }
 
-    if mode == "config":
-        config_file = pack_dir / "pack.json"
-        if not config_file.exists():
-            raise HTTPException(status_code=404, detail="Config not found")
-        return FileResponse(
-            path=config_file,
-            filename=f"{pack_id}.rrpack.json",
-            media_type="application/json"
-        )
-    elif mode == "full":
-        zip_buffer = io.BytesIO()
-        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
-            for root, _, files in os.walk(pack_dir):
-                for file in files:
-                    file_path = Path(root) / file
-                    arcname = file_path.relative_to(packs_path)
-                    zip_file.write(file_path, arcname)
-        zip_buffer.seek(0)
-        return Response(
-            content=zip_buffer.getvalue(),
-            media_type="application/zip",
-            headers={"Content-Disposition": f"attachment; filename={pack_id}.rrpack"}
-        )
-    else:
-        raise HTTPException(status_code=400, detail="Invalid export mode. Use 'config' or 'full'.")
+  function tick() {
+    if (!isPaused) {
+      const elapsed = Date.now() - startTime;
+      const remaining = pausedTimeLeft - elapsed;
 
-@app.websocket("/api/ws/progress")
-async def websocket_progress(websocket: WebSocket):
-    await manager.connect(websocket)
-    try:
-        while True:
-            await websocket.receive_text()
-    except WebSocketDisconnect:
-        manager.disconnect(websocket)
+      if (remaining <= 0) {
+        showImage(currentIndex + 1);
+        return;
+      }
+
+      const pct = (remaining / (settings.duration * 1000)) * 100;
+      timerFill.style.width = `${pct}%`;
+    }
+    animFrameId = requestAnimationFrame(tick);
+  }
+
+  function togglePause() {
+    isPaused = !isPaused;
+    if (isPaused) {
+      pausedTimeLeft -= (Date.now() - startTime);
+      pauseBtn.textContent = '▶️ 继续 (Space)';
+    } else {
+      startTime = Date.now();
+      pauseBtn.textContent = '⏸️ 暂停 (Space)';
+    }
+  }
+
+  // 快捷键支持
+  function handleKeyDown(e) {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      togglePause();
+    } else if (e.code === 'ArrowRight') {
+      e.preventDefault();
+      showImage(currentIndex + 1);
+    } else if (e.code === 'ArrowLeft') {
+      e.preventDefault();
+      showImage(currentIndex - 1);
+    } else if (e.code === 'Escape') {
+      e.preventDefault();
+      cleanupAndExit();
+    }
+  }
+
+  function cleanupAndExit() {
+    if (animFrameId) cancelAnimationFrame(animFrameId);
+    window.removeEventListener('keydown', handleKeyDown);
+    onExit();
+  }
+
+  container.querySelector('#prev-btn').onclick = () => showImage(currentIndex - 1);
+  container.querySelector('#next-btn').onclick = () => showImage(currentIndex + 1);
+  container.querySelector('#pause-btn').onclick = togglePause;
+  container.querySelector('#exit-btn').onclick = cleanupAndExit;
+
+  window.addEventListener('keydown', handleKeyDown);
+
+  showImage(0);
+  animFrameId = requestAnimationFrame(tick);
+}
+~~~~~
+
+#### Acts 6: 实现前端入口路由与进度弹窗 (`frontend/src/main.js`)
+
+~~~~~act
+write_file
+frontend/src/main.js
+~~~~~
+~~~~~javascript
+import './style.css';
+import { subscribeProgress } from './api.js';
+import { renderHub } from './views/hub.js';
+import { renderConfig } from './views/config.js';
+import { renderPractice } from './views/practice.js';
+
+const app = document.querySelector('#app');
+
+let currentView = 'hub';
+let selectedPackId = null;
+let hubController = null;
+
+// 渲染进度弹窗逻辑
+function createProgressModal() {
+  const modal = document.createElement('div');
+  modal.className = 'modal-overlay';
+  modal.id = 'progress-modal';
+  modal.style.display = 'none';
+  modal.innerHTML = `
+    <div class="modal-content">
+      <h3>⚡ 图包渲染中...</h3>
+      <p id="progress-status" style="margin-top:0.5rem; color:var(--text-muted)">正在准备 Blender 进程...</p>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+      <p id="progress-pct" style="text-align:right; font-size:0.875rem;">0%</p>
+    </div>
+  `;
+  document.body.appendChild(modal);
+  return modal;
+}
+
+const modal = createProgressModal();
+const statusText = modal.querySelector('#progress-status');
+const fillBar = modal.querySelector('#progress-fill');
+const pctText = modal.querySelector('#progress-pct');
+
+// 订阅 WebSocket
+subscribeProgress((msg) => {
+  if (msg.status === 'RENDERING' || msg.status === 'STARTING') {
+    modal.style.display = 'flex';
+    statusText.textContent = msg.current_file ? `正在渲染: ${msg.current_file}` : '开始启动渲染引擎...';
+    fillBar.style.width = `${msg.percentage || 0}%`;
+    pctText.textContent = `${msg.percentage || 0}%`;
+  } else if (msg.status === 'FINISHED' || msg.status === 'COMPLETED') {
+    fillBar.style.width = '100%';
+    pctText.textContent = '100%';
+    statusText.textContent = '渲染完成！';
+    setTimeout(() => {
+      modal.style.display = 'none';
+      if (hubController) hubController.reload();
+    }, 1000);
+  } else if (msg.status === 'FAILED' || msg.status === 'ERROR') {
+    alert('渲染出错了: ' + (msg.message || '未知错误'));
+    modal.style.display = 'none';
+  }
+});
+
+function router() {
+  app.innerHTML = '';
+  if (currentView === 'hub') {
+    hubController = renderHub(
+      app,
+      (packId) => {
+        selectedPackId = packId;
+        currentView = 'config';
+        router();
+      },
+      (packId) => {
+        modal.style.display = 'flex';
+      }
+    );
+  } else if (currentView === 'config') {
+    renderConfig(
+      app,
+      selectedPackId,
+      (settings) => {
+        renderPractice(app, selectedPackId, settings, () => {
+          currentView = 'hub';
+          router();
+        });
+      },
+      () => {
+        currentView = 'hub';
+        router();
+      }
+    );
+  }
+}
+
+router();
 ~~~~~
 
 ### 下一步建议
 
-后端 FastAPI 服务已完全实现。你可以启动后端进行验证：
-```bash
-uvicorn backend.main:app --reload --port 8000
-```
+全套 RenderRef 系统的代码已全部编写完成。你现在可以同时启动后端与前端进行完整功能的联调体验：
 
-接下来，建议进入**阶段三（前端 Hub 与 Line of Action 风格速写练习界面实现）**：
-- 实现 `frontend/src/api.js`（封装 API 请求与 WebSocket 连接）。
-- 实现暗黑模式样式 `frontend/src/style.css`。
-- 实现 3 个页面视图：图包大厅 (Pack Hub)、练习设置 (Session Config)、速写练习视图 (Practice Session，含全套快捷键响应)。
+1. **启动后端服务**：
+   ```bash
+   uvicorn backend.main:app --reload --port 8000
+   ```
+2. **启动前端开发服务**：
+   ```bash
+   cd frontend && npm install && npm run dev
+   ```
+3. 打开浏览器访问 `http://localhost:3000`：
+   - 点击“⚡ 生成图片”，观察后端在后台调用 Blender 渲染，且前端弹窗实时显示进度。
+   - 渲染完成后点击“🚀 开始练习”，体验全屏倒计时速写模式及 `Space` / `←` / `→` / `Esc` 全套快捷键。
