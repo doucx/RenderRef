@@ -1,145 +1,62 @@
-你的分析非常精准！问题的根源在于：
+经过对 `renderer` 模块中各 Python 脚本的排查，找到了导致点击“生成图片”后没有渲染出图片却直接显示“生成完成”的原因。
 
-在样式表（`style.css`）中，所有的基础按钮样式（如 `padding`, `border-radius`, `display: inline-flex` 等布局和尺寸样式）都绑定在 `.btn` 这个基础类上。而原来的 JS 切换逻辑直接将非高亮按钮的 `btn` 类给**移除**了（`b.classList.remove('btn')`），导致非高亮的按钮失去了所有的基础样式，退化成了默认的、没有内边距的 HTML 小正方形按钮。
+问题的根源在 `renderer/objects/primitives.py` 文件中：函数 `setup_base_scene()` 的返回值使用了 `Tuple[Any, Any]` 类型注解，但在文件头部引入 `typing` 模块时，仅导入了 `Tuple`，遗漏了 `Any` 的导入。
 
-正确的做法是：**保留 `.btn` 类作为所有按钮的基础样式不予移除**，仅通过添加或移除 `.btn-secondary` 辅助类来在“高亮紫色背景”与“灰色边框背景”之间切换。
+当 FastAPI 启动 Blender 无头进程并导入 `renderer.objects.primitives` 模块时，Python 解释器在函数定义求值时抛出了 `NameError: name 'Any' is not defined` 异常，导致 Blender 进程在刚启动时便异常退出。
 
-我将生成一个 Quipu 计划来修复这个按钮样式切换逻辑。
+我将生成一个 Quipu WIP 计划来完成针对该问题的修复。
 
-## [WIP] fix(frontend): 修复单张展示时长与数量按钮高亮切换时的布局缩水问题
+## [WIP] fix: 修复 renderer/objects/primitives.py 缺少 Any 导入导致的渲染崩溃问题
 
 ### 错误分析
-- **现象**：点击参数设置页面上的某个预设按钮后，其他按钮会突然坍塌成极小的无样式正方形。
-- **原因**：JS 联动逻辑中，将未被选中的按钮移除了 `.btn` 类，仅保留 `.btn-secondary`。然而 `.btn-secondary` 仅定义了透明背景色和边框，其基础按钮布局（`padding`, `display`, `border-radius` 等）均由 `.btn` 提供。失去 `.btn` 类导致按钮布局发生坍塌。
+
+**错误原因**: 
+`renderer/objects/primitives.py` 中 `setup_base_scene` 函数使用 `Tuple[Any, Any]` 作为返回值类型提示，但是顶部的 `from typing import Tuple` 缺失了对 `Any` 的导入。
+
+**执行机制分析**: 
+在没有使用 `from __future__ import annotations` 的情况下，Python 会在模块加载阶段对函数类型注解进行评估。当 Blender 进程尝试运行 `render_worker.py` 时，解释器加载 `objects/primitives.py`，遇到未定义的名称 `Any` 瞬间抛出 `NameError` 异常退出。
 
 ### 用户需求
-修复前端参数设置页面在点击“单张展示时长”或“练习数量”预设按钮时，其他按钮发生变形和坍塌的问题，使其保持美观整洁的按钮排版。
+修复点击“生成图片”时 Blender 渲染脚本在后台报错崩溃的问题，使渲染流程正常运行并生成对应视角的图片。
 
 ### 评论
-这是一个典型的 CSS 与 JS 类名管理冲突引起的 UI 缺陷。通过保持 `.btn` 基础类名长驻、仅切换 `.btn-secondary` 修饰类名，可以优雅地解决此类问题。
+这是一个隐蔽的 Python 语法/类型注解缺失错误。由于无头模式下的标准输出重定向在进程崩溃初期就被终止，后端捕获到退出信号后没有准确抛出报错堆栈。补充缺失的导入可以立即解决模块加载崩溃。
 
 ### 目标
-1. 修改 `config.js` 中 `timeBtns` 和 `countBtns` 的点击/输入联动逻辑。
-2. 确保在任何情况下都不对这些按钮进行 `.classList.remove('btn')` 或 `add('btn')` 操作，仅控制 `.btn-secondary` 的添加与移除。
+在 `renderer/objects/primitives.py` 顶部的 `typing` 模块导入语句中增加 `Any`，消除类型注解求值时的 `NameError`。
 
 ### 基本原理
-- 基础样式类名（如 `.btn`）应当作为元素的长期特征。
-- 修饰样式类名（如 `.btn-secondary`）用来覆盖背景色或边框。非选中状态 = 有修饰类；选中高亮状态 = 移除修饰类（回退为紫色背景的主按钮样式）。
+通过将 `from typing import Tuple` 修改为 `from typing import Tuple, Any`，确保 `Any` 在 `primitives.py` 的作用域内正确可引用，恢复 Blender 渲染 worker 的正常模块加载与脚本执行流程。
 
 ### 标签
-#intent/fix #flow/ready #priority/high #comp/cli #concept/ui #scope/ux #ai/instruct #task/domain/ui #task/object/session-config #task/action/bug-fix #task/state/continue
+#intent/fix #flow/ready #priority/high #comp/engine #concept/executor #scope/core #ai/instruct #task/domain/renderer #task/object/primitives #task/action/fix #task/state/begin
 
 ---
 
 ### Script
 
-#### Acts 1: 修复 `config.js` 中的按钮类名切换逻辑
+#### Acts 1: 修复 `primitives.py` 缺失的 `Any` 导入
 
-通过仅操作 `btn-secondary` 样式类来完成高亮高低态的切换。
+在 `renderer/objects/primitives.py` 中为 `typing` 模块补充 `Any` 导入。
 
 ~~~~~act
 patch_file
-frontend/src/views/config.js
+renderer/objects/primitives.py
 ~~~~~
-~~~~~js.old
-  const timeBtns = container.querySelectorAll('.time-btn');
-  timeBtns.forEach(btn => {
-    btn.onclick = () => {
-      timeBtns.forEach(b => {
-        b.classList.remove('btn');
-        b.classList.add('btn-secondary');
-      });
-      btn.classList.remove('btn-secondary');
-      btn.classList.add('btn');
-      customTimeInput.value = '';
-      selectedTime = parseInt(btn.dataset.val);
-    };
-  });
+~~~~~python.old
+import bpy
+from typing import Tuple
 
-  customTimeInput.oninput = () => {
-    const val = parseInt(customTimeInput.value);
-    if (!isNaN(val) && val > 0) {
-      timeBtns.forEach(b => {
-        b.classList.remove('btn');
-        b.classList.add('btn-secondary');
-      });
-      selectedTime = val;
-    }
-  };
 
-  const countBtns = container.querySelectorAll('.count-btn');
-  countBtns.forEach(btn => {
-    btn.onclick = () => {
-      countBtns.forEach(b => {
-        b.classList.remove('btn');
-        b.classList.add('btn-secondary');
-      });
-      btn.classList.remove('btn-secondary');
-      btn.classList.add('btn');
-      customCountInput.value = '';
-      selectedCount = parseInt(btn.dataset.val);
-    };
-  });
-
-  customCountInput.oninput = () => {
-    const val = parseInt(customCountInput.value);
-    if (!isNaN(val) && val >= 0) {
-      countBtns.forEach(b => {
-        b.classList.remove('btn');
-        b.classList.add('btn-secondary');
-      });
-      selectedCount = val;
-    }
-  };
+def setup_base_scene() -> Tuple[Any, Any]:
 ~~~~~
-~~~~~js.new
-  const timeBtns = container.querySelectorAll('.time-btn');
-  timeBtns.forEach(btn => {
-    btn.onclick = () => {
-      timeBtns.forEach(b => {
-        b.classList.add('btn-secondary');
-      });
-      btn.classList.remove('btn-secondary');
-      customTimeInput.value = '';
-      selectedTime = parseInt(btn.dataset.val);
-    };
-  });
+~~~~~python.new
+import bpy
+from typing import Tuple, Any
 
-  customTimeInput.oninput = () => {
-    const val = parseInt(customTimeInput.value);
-    if (!isNaN(val) && val > 0) {
-      timeBtns.forEach(b => {
-        b.classList.add('btn-secondary');
-      });
-      selectedTime = val;
-    }
-  };
 
-  const countBtns = container.querySelectorAll('.count-btn');
-  countBtns.forEach(btn => {
-    btn.onclick = () => {
-      countBtns.forEach(b => {
-        b.classList.add('btn-secondary');
-      });
-      btn.classList.remove('btn-secondary');
-      customCountInput.value = '';
-      selectedCount = parseInt(btn.dataset.val);
-    };
-  });
-
-  customCountInput.oninput = () => {
-    const val = parseInt(customCountInput.value);
-    if (!isNaN(val) && val >= 0) {
-      countBtns.forEach(b => {
-        b.classList.add('btn-secondary');
-      });
-      selectedCount = val;
-    }
-  };
+def setup_base_scene() -> Tuple[Any, Any]:
 ~~~~~
 
 ### 下一步建议
-1. 刷新配置页面测试：
-   - 连续点击“15秒”、“30秒”、“60秒”，确认选中的高亮呈紫色，未选中的各按钮依然保持美观的、带有内边距的药丸状边框按钮样式，不再收缩坍塌。
-   - 尝试在自定义输入框输入数值，检查所有预设按钮是否在淡出高亮时保留其按钮轮廓。
-2. 修复完毕后，请通知我为您提交该修复。
+修改完成后，可以重新点击前端的“生成图片”按钮测试渲染。Blender 将成功启动并逐步渲染出图包对应的图片。验证功能正常后，可以再生成一个独立的 `[COMMIT]` 计划提交本次代码修改。

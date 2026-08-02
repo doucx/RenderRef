@@ -1,5 +1,5 @@
 import bpy
-from typing import Tuple
+from typing import Tuple, Any
 
 
 def setup_base_scene() -> Tuple[Any, Any]:
