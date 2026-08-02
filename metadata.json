@@ -1,1 +1,1 @@
-{"meta_version": "1.0", "summary": "[COMMIT] refactor(frontend): 将图包卡片次要操作合并至更多下拉菜单", "type": "plan", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785675622.9852536, "duration_ms": 0}}
+{"meta_version": "1.0", "summary": "[WIP] refactor(renderer): 拆分渲染模块为多文件组件架构", "type": "plan", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785675813.513521, "duration_ms": 0}}

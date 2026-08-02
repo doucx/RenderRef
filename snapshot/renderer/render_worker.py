@@ -1,68 +1,30 @@
-import bpy
 import sys
 import json
-import math
-import random
+import argparse
 import mathutils
 from pathlib import Path
-import argparse
+
+# 将 renderer 目录添加到 sys.path，支持 Blender 内部 Python 环境导入子模块
+renderer_dir = Path(__file__).resolve().parent
+if str(renderer_dir) not in sys.path:
+    sys.path.insert(0, str(renderer_dir))
+
+import bpy
+from utils.logger import IPCLogger
+from utils.metadata import MetadataCollector
+from camera.math_utils import spherical_to_cartesian, calculate_camera_rotation
+from camera.sampler import CameraSampler
+from objects.primitives import setup_base_scene
+from styles.workbench import apply_workbench_style
 
 
 def parse_args():
-    # Blender 传递给 Python 脚本的参数位于 '--' 之后
     if "--" not in sys.argv:
         return []
     argv = sys.argv[sys.argv.index("--") + 1 :]
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True, help="Path to pack.json")
     return parser.parse_args(argv)
-
-
-def setup_scene(style_cfg):
-    # 1. 清理默认场景
-    bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.object.delete()
-
-    # 2. 生成目标立方体
-    bpy.ops.mesh.primitive_cube_add(size=2.0, location=(0, 0, 0))
-    cube = bpy.context.object
-
-    # 3. 生成摄像机并设为主摄像机
-    bpy.ops.object.camera_add(location=(0, -5, 0))
-    camera = bpy.context.object
-    bpy.context.scene.camera = camera
-
-    # 4. 配置 Workbench 渲染器
-    scene = bpy.context.scene
-    scene.render.engine = "BLENDER_WORKBENCH"
-
-    shading = scene.display.shading
-    mode = style_cfg.get("mode", "WIREFRAME_ONLY")
-
-    # 强制将世界环境设为纯白背景，确保无头渲染时不受视口限制
-    world = scene.world
-    world.use_nodes = False
-    world.color = (1, 1, 1)
-    shading.background_type = "WORLD"
-
-    if mode == "WIREFRAME_ONLY":
-        # 使用实体化线框保证无头渲染时的清晰度与稳定性
-        shading.type = "SOLID"
-        shading.light = "FLAT"
-        shading.color_type = "OBJECT"
-        cube.color = (0, 0, 0, 1)
-
-        # 添加线框修改器，赋予线条实体物理厚度
-        wire_mod = cube.modifiers.new(name="Wireframe", type="WIREFRAME")
-        wire_mod.thickness = 0.03
-
-    elif mode == "SIMPLE_MATCAP":
-        shading.type = "SOLID"
-        shading.light = "MATCAP"
-        shading.show_cavity = True
-        shading.cavity_type = "BOTH"
-
-    return camera
 
 
 def main():
@@ -82,10 +44,12 @@ def main():
     res = render_cfg.get("resolution", [800, 800])
     cam_const = render_cfg.get("camera_constraints", {})
 
-    # 目录准备
+    # 目录与收集器准备
     pack_dir = config_path.parent
     images_dir = pack_dir / "images"
     images_dir.mkdir(parents=True, exist_ok=True)
+
+    meta_collector = MetadataCollector(images_dir)
 
     # 全局渲染设置
     bpy.context.scene.render.resolution_x = res[0]
@@ -93,83 +57,44 @@ def main():
     bpy.context.scene.render.film_transparent = False
     bpy.context.scene.render.image_settings.color_mode = "RGB"
 
-    camera = setup_scene(render_cfg.get("style", {}))
+    # 初始化场景与样式
+    cube, camera = setup_base_scene()
+    apply_workbench_style(cube, render_cfg.get("style", {}))
 
-    metadata = []
+    # 相机参数采样器
+    sampler = CameraSampler(cam_const)
 
-    for i in range(count):
-        # 1. 随机生成相机参数
-        pitch = random.uniform(
-            cam_const.get("pitch_range", [-45, 45])[0],
-            cam_const.get("pitch_range", [-45, 45])[1],
-        )
-        yaw = random.uniform(
-            cam_const.get("yaw_range", [0, 360])[0],
-            cam_const.get("yaw_range", [0, 360])[1],
-        )
-        roll = random.uniform(
-            cam_const.get("roll_range", [-15, 15])[0],
-            cam_const.get("roll_range", [-15, 15])[1],
-        )
-        dist = random.uniform(
-            cam_const.get("distance_range", [4.0, 11.0])[0],
-            cam_const.get("distance_range", [4.0, 11.0])[1],
-        )
-        focal = random.choice(cam_const.get("focal_lengths", [50]))
-
-        # 2. 球坐标系转换为笛卡尔坐标系 (Blender 中 Z 轴朝上)
-        # 约定 yaw=0 时摄像机位于 -Y 轴望向中心
-        x = dist * math.cos(math.radians(pitch)) * math.sin(math.radians(yaw))
-        y = -dist * math.cos(math.radians(pitch)) * math.cos(math.radians(yaw))
-        z = dist * math.sin(math.radians(pitch))
-
+    for i, shot in enumerate(sampler.generate_shots(count)):
+        # 1. 坐标转换与相机放置
+        x, y, z = spherical_to_cartesian(shot.pitch, shot.yaw, shot.distance)
         camera.location = (x, y, z)
-        camera.data.lens = focal
+        camera.data.lens = shot.focal_length
 
-        # 3. 锁定中心并施加 Roll 旋转
-        direction = -camera.location.normalized()
-        rot_quat = direction.to_track_quat("-Z", "Y")  # Z轴朝向原点，Y轴朝上
-        roll_quat = mathutils.Quaternion((0, 0, 1), math.radians(roll))
-        camera.rotation_euler = (rot_quat @ roll_quat).to_euler()
+        # 2. 角度朝向与 Roll 旋转
+        loc_vec = mathutils.Vector((x, y, z))
+        camera.rotation_euler = calculate_camera_rotation(loc_vec, shot.roll)
 
-        # 4. 执行渲染
+        # 3. 执行渲染
         filename = f"cube_{i:03d}.png"
         filepath = images_dir / filename
         bpy.context.scene.render.filepath = str(filepath)
 
         bpy.ops.render.render(write_still=True)
 
-        # 5. 向 stdout 输出 JSON 进度
-        progress = {
-            "type": "PROGRESS",
-            "current": i + 1,
-            "total": count,
-            "file": filename,
-            "percentage": round(((i + 1) / count) * 100, 1),
-        }
-        print(f"RENDERREF_LOG:{json.dumps(progress)}", flush=True)
-
-        # 6. 收集元数据
-        metadata.append(
-            {
-                "id": i,
-                "filename": filename,
-                "pitch": round(pitch, 2),
-                "yaw": round(yaw, 2),
-                "roll": round(roll, 2),
-                "distance": round(dist, 2),
-                "focal_length": focal,
-            }
+        # 4. 进度与元数据导出
+        IPCLogger.report_progress(i + 1, count, filename)
+        meta_collector.add_record(
+            frame_id=i,
+            filename=filename,
+            pitch=shot.pitch,
+            yaw=shot.yaw,
+            roll=shot.roll,
+            distance=shot.distance,
+            focal_length=shot.focal_length,
         )
 
-    # 保存元数据到 data.json
-    data_json_path = images_dir / "data.json"
-    with open(data_json_path, "w", encoding="utf-8") as f:
-        json.dump(metadata, f, indent=2)
-
-    print(
-        f"RENDERREF_LOG:{json.dumps({'type': 'FINISHED', 'total': count})}", flush=True
-    )
+    meta_collector.save()
+    IPCLogger.report_finished(count)
 
 
 if __name__ == "__main__":
