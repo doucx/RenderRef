@@ -29,8 +29,11 @@ export function renderHub(container, onStartConfig, onOpenProgress, onCreateNewP
   async function loadPacks() {
     try {
       const packs = await getPacks();
-      packGrid.innerHTML = packs.map(pack => `
-        <div class="pack-card">
+      packGrid.innerHTML = packs.map(pack => {
+        const bgStyle = pack.is_rendered ? `style="--bg-url: url('/packs/${pack.id}/images/cube_000.png');"` : '';
+        const bgClass = pack.is_rendered ? 'has-bg' : '';
+        return `
+        <div class="pack-card ${bgClass}" ${bgStyle}>
           <div>
             <div class="pack-title">${pack.name}</div>
             <div class="pack-desc">${pack.description}</div>
@@ -61,7 +64,8 @@ export function renderHub(container, onStartConfig, onOpenProgress, onCreateNewP
             </div>
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
 
       // 下拉菜单切换事件
       packGrid.querySelectorAll('.dropdown-toggle').forEach(btn => {
