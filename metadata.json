@@ -1,1 +1,1 @@
-{"meta_version": "1.0", "summary": "Capture: M main.py, M pack_manager.py, M ws_manager.py ... and 1 more files", "type": "capture", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785674362.40396, "duration_ms": 0}}
+{"meta_version": "1.0", "summary": "[WIP] feat: 为后端与前端增加图包 CRUD 与配置管理功能", "type": "plan", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785674364.6399167, "duration_ms": 0}}

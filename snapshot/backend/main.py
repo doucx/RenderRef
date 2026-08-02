@@ -174,6 +174,44 @@ async def import_pack(file: UploadFile = File(...)):
             temp_path.unlink()
 
 
+@app.delete("/api/packs/{pack_id}")
+async def delete_pack_endpoint(pack_id: str):
+    if pack_id in active_tasks:
+        raise HTTPException(status_code=400, detail="该图包正在渲染中，无法删除")
+    success = pack_manager.delete_pack(pack_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="未找到要删除的图包")
+    return {"status": "ok"}
+
+
+@app.delete("/api/packs/{pack_id}/rendered")
+async def delete_pack_rendered_endpoint(pack_id: str):
+    if pack_id in active_tasks:
+        raise HTTPException(status_code=400, detail="该图包正在渲染中，无法清空图片")
+    success = pack_manager.clear_pack_rendered(pack_id)
+    return {"status": "ok", "cleared": success}
+
+
+@app.post("/api/packs")
+async def create_pack_endpoint(data: dict):
+    try:
+        res = pack_manager.create_pack(data)
+        return {"status": "ok", "data": res}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.put("/api/packs/{pack_id}")
+async def update_pack_endpoint(pack_id: str, data: dict, clear_rendered: bool = False):
+    if pack_id in active_tasks:
+        raise HTTPException(status_code=400, detail="该图包正在渲染中，无法修改配置")
+    try:
+        res = pack_manager.update_pack(pack_id, data, clear_rendered=clear_rendered)
+        return {"status": "ok", "data": res}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
 @app.get("/api/packs/{pack_id}/export")
 async def export_pack(
     pack_id: str, mode: str = "config", background_tasks: BackgroundTasks = None

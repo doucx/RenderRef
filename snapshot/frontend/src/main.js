@@ -3,6 +3,7 @@ import { subscribeProgress } from './api.js';
 import { renderHub } from './views/hub.js';
 import { renderConfig } from './views/config.js';
 import { renderPractice } from './views/practice.js';
+import { renderPackEditor } from './views/pack_editor.js';
 
 const app = document.querySelector('#app');
 
@@ -68,6 +69,29 @@ function router() {
       },
       (packId) => {
         modal.style.display = 'flex';
+      },
+      () => {
+        selectedPackId = null;
+        currentView = 'edit_pack';
+        router();
+      },
+      (packId) => {
+        selectedPackId = packId;
+        currentView = 'edit_pack';
+        router();
+      }
+    );
+  } else if (currentView === 'edit_pack') {
+    renderPackEditor(
+      app,
+      selectedPackId,
+      (packId) => {
+        currentView = 'hub';
+        router();
+      },
+      () => {
+        currentView = 'hub';
+        router();
       }
     );
   } else if (currentView === 'config') {

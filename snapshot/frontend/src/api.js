@@ -28,6 +28,50 @@ export function getExportUrl(packId, mode = 'config') {
   return `/api/packs/${packId}/export?mode=${mode}`;
 }
 
+export async function deletePack(packId) {
+  const res = await fetch(`/api/packs/${packId}`, { method: 'DELETE' });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.detail || '删除图包失败');
+  }
+  return res.json();
+}
+
+export async function clearPackImages(packId) {
+  const res = await fetch(`/api/packs/${packId}/rendered`, { method: 'DELETE' });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.detail || '清除图片失败');
+  }
+  return res.json();
+}
+
+export async function createPack(packData) {
+  const res = await fetch('/api/packs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(packData),
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.detail || '创建图包失败');
+  }
+  return res.json();
+}
+
+export async function updatePack(packId, packData, clearRendered = false) {
+  const res = await fetch(`/api/packs/${packId}?clear_rendered=${clearRendered}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(packData),
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.detail || '修改配置失败');
+  }
+  return res.json();
+}
+
 export async function getPackImageData(packId) {
   const res = await fetch(`/packs/${packId}/images/data.json`);
   if (!res.ok) throw new Error('读取图包元数据失败 (HTTP ' + res.status + ')');
