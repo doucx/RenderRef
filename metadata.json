@@ -1,1 +1,1 @@
-{"meta_version": "1.0", "summary": "Capture: M __init__.py, M math_utils.py, M sampler.py ... and 8 more files", "type": "capture", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785675869.840658, "duration_ms": 0}}
+{"meta_version": "1.0", "summary": "[WIP] feat(frontend): 实现练习数量限制、水平镜像翻转与会话结算画面", "type": "plan", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785676143.1840115, "duration_ms": 0}}

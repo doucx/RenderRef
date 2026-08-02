@@ -8,11 +8,16 @@ export async function renderPractice(container, packId, settings, onExit) {
     if (settings.order === 'shuffle') {
       images = [...images].sort(() => Math.random() - 0.5);
     }
+    if (settings.count && settings.count > 0 && settings.count < images.length) {
+      images = images.slice(0, settings.count);
+    }
   } catch (e) {
     showToast('加载练习数据失败: ' + e.message, 'error');
     onExit();
     return;
   }
+
+  const sessionStartTime = Date.now();
 
   container.innerHTML = `
     <div class="practice-container">
@@ -28,6 +33,7 @@ export async function renderPractice(container, packId, settings, onExit) {
       <div class="control-bar">
         <button class="btn btn-secondary" id="prev-btn">⏮️ (←)</button>
         <button class="btn" id="pause-btn">⏸️ 暂停 (Space)</button>
+        <button class="btn btn-secondary" id="mirror-btn">🪞 镜像 (M)</button>
         <button class="btn btn-secondary" id="next-btn">⏭️ (→)</button>
         <button class="btn btn-secondary" id="exit-btn">❌ (Esc)</button>
       </div>
@@ -41,13 +47,34 @@ export async function renderPractice(container, packId, settings, onExit) {
 
   let currentIndex = 0;
   let isPaused = false;
+  let isMirrored = false;
   let startTime = Date.now();
   let pausedTimeLeft = settings.duration * 1000;
   let animFrameId = null;
 
+  function toggleMirror() {
+    isMirrored = !isMirrored;
+    if (isMirrored) {
+      imgEl.classList.add('mirrored');
+    } else {
+      imgEl.classList.remove('mirrored');
+    }
+  }
+
+  function showNextImage() {
+    if (currentIndex >= images.length - 1) {
+      showCompletion();
+    } else {
+      showImage(currentIndex + 1);
+    }
+  }
+
   function showImage(index) {
-    if (index < 0) index = images.length - 1;
-    if (index >= images.length) index = 0;
+    if (index < 0) index = 0;
+    if (index >= images.length) {
+      showCompletion();
+      return;
+    }
     currentIndex = index;
 
     const item = images[currentIndex];
@@ -74,13 +101,51 @@ export async function renderPractice(container, packId, settings, onExit) {
       const remaining = pausedTimeLeft - elapsed;
 
       if (remaining <= 0) {
-        showImage(currentIndex + 1);
+        showNextImage();
       } else {
         const pct = (remaining / (settings.duration * 1000)) * 100;
         timerFill.style.width = `${pct}%`;
       }
     }
     animFrameId = requestAnimationFrame(tick);
+  }
+
+  function showCompletion() {
+    if (animFrameId) cancelAnimationFrame(animFrameId);
+    window.removeEventListener('keydown', handleKeyDown);
+
+    const totalSeconds = Math.round((Date.now() - sessionStartTime) / 1000);
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
+    const timeStr = mins > 0 ? `${mins}分${secs}秒` : `${secs}秒`;
+
+    container.innerHTML = `
+      <div class="practice-container" style="justify-content:center;">
+        <div class="completion-card">
+          <h2 style="font-size:2rem; margin-bottom:1rem; text-align:center;">🎉 练习完成！</h2>
+          <p style="color:var(--text-muted); text-align:center; margin-bottom:1.5rem;">太棒了！你又完成了一轮透视速写练习。</p>
+          <div class="completion-stats">
+            <div class="stat-item">
+              <div class="stat-value">${images.length}</div>
+              <div class="stat-label">完成张数</div>
+            </div>
+            <div class="stat-item">
+              <div class="stat-value">${timeStr}</div>
+              <div class="stat-label">总计时长</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:1rem; margin-top:2rem;">
+            <button class="btn" id="restart-btn" style="flex:1; justify-content:center; padding:0.75rem;">🔄 再练一次</button>
+            <button class="btn btn-secondary" id="finish-exit-btn" style="flex:1; justify-content:center; padding:0.75rem;">← 返回大厅</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    container.querySelector('#restart-btn').onclick = () => {
+      renderPractice(container, packId, settings, onExit);
+    };
+    container.querySelector('#finish-exit-btn').onclick = onExit;
   }
 
   function togglePause() {
@@ -99,9 +164,12 @@ export async function renderPractice(container, packId, settings, onExit) {
     if (e.code === 'Space') {
       e.preventDefault();
       togglePause();
+    } else if (e.code === 'KeyM') {
+      e.preventDefault();
+      toggleMirror();
     } else if (e.code === 'ArrowRight') {
       e.preventDefault();
-      showImage(currentIndex + 1);
+      showNextImage();
     } else if (e.code === 'ArrowLeft') {
       e.preventDefault();
       showImage(currentIndex - 1);
@@ -118,8 +186,9 @@ export async function renderPractice(container, packId, settings, onExit) {
   }
 
   container.querySelector('#prev-btn').onclick = () => showImage(currentIndex - 1);
-  container.querySelector('#next-btn').onclick = () => showImage(currentIndex + 1);
+  container.querySelector('#next-btn').onclick = showNextImage;
   container.querySelector('#pause-btn').onclick = togglePause;
+  container.querySelector('#mirror-btn').onclick = toggleMirror;
   container.querySelector('#exit-btn').onclick = cleanupAndExit;
 
   window.addEventListener('keydown', handleKeyDown);

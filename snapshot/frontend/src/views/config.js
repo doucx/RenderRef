@@ -19,6 +19,17 @@ export function renderConfig(container, packId, onStartSession, onBack) {
           </div>
         </div>
 
+        <div style="margin-bottom: 1.5rem;">
+          <label style="display:block; margin-bottom: 0.5rem; font-weight:600;">练习数量</label>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;" id="count-options">
+            <button class="btn btn-secondary count-btn" data-val="5">5张</button>
+            <button class="btn count-btn" data-val="10">10张</button>
+            <button class="btn btn-secondary count-btn" data-val="20">20张</button>
+            <button class="btn btn-secondary count-btn" data-val="30">30张</button>
+            <button class="btn btn-secondary count-btn" data-val="0">全部</button>
+          </div>
+        </div>
+
         <div style="margin-bottom: 2rem;">
           <label style="display:block; margin-bottom: 0.5rem; font-weight:600;">播放顺序</label>
           <select id="order-select" style="width:100%; padding:0.5rem; background:var(--bg-color); color:white; border:1px solid var(--border-color); border-radius:0.375rem;">
@@ -33,6 +44,7 @@ export function renderConfig(container, packId, onStartSession, onBack) {
   `;
 
   let selectedTime = 30;
+  let selectedCount = 10;
 
   const timeBtns = container.querySelectorAll('.time-btn');
   timeBtns.forEach(btn => {
@@ -47,9 +59,22 @@ export function renderConfig(container, packId, onStartSession, onBack) {
     };
   });
 
+  const countBtns = container.querySelectorAll('.count-btn');
+  countBtns.forEach(btn => {
+    btn.onclick = () => {
+      countBtns.forEach(b => {
+        b.classList.remove('btn');
+        b.classList.add('btn-secondary');
+      });
+      btn.classList.remove('btn-secondary');
+      btn.classList.add('btn');
+      selectedCount = parseInt(btn.dataset.val);
+    };
+  });
+
   container.querySelector('#back-btn').onclick = onBack;
   container.querySelector('#start-session-btn').onclick = () => {
     const order = container.querySelector('#order-select').value;
-    onStartSession({ duration: selectedTime, order });
+    onStartSession({ duration: selectedTime, count: selectedCount, order });
   };
 }
