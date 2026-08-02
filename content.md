@@ -1,191 +1,202 @@
-收到白皮书与技术规范。我将为你生成一个初始化 RenderRef 核心骨架和预设图包配置的计划。
+这是一个绝佳的入口。构建一个能在 Blender 无头模式下稳定运行并实时返回 JSON 进度的脚本，是整个系统“批处理零延迟体验”的地基。我将为你补全并生成完整的实施计划。
 
-## [WIP] feat: 初始化 RenderRef 项目结构与预设图包配置
+## [WIP] feat: 实现 renderer/render_worker.py 核心渲染脚本
 
 ### 用户需求
 
-根据 RenderRef v0.1 白皮书，确立项目的基础目录体系，并初始化预设的图包配置文件（`pack.json`）以及前端的基础构建配置文件。
+按照 RenderRef v0.1 白皮书规范，实现渲染的核心脚本 `renderer/render_worker.py`。该脚本由 FastAPI 后端调度，在无头 Blender 进程中运行，解析图包配置并自动渲染 PNG 序列图和元数据文件 `images/data.json`。
 
 ### 评论
 
-这是整个项目启动的奠基性工作。通过预先建立结构清晰、职责分离的代码树，并落实“配置驱动 (Config-Driven)”的核心理念（生成首批 `pack.json`），我们将为后续阶段的渲染器开发、后端服务和前端界面铺平道路。
+`render_worker.py` 是 RenderRef 系统的“无头渲染引擎”。通过利用 Blender 的 Workbench 渲染器以及 API 驱动控制摄像机在三维球坐标系中的 Pitch / Yaw / Roll / Distance，我们能够在极短的时间内（毫秒级/帧）完成高清结构立方体与光影立方体的离线批处理渲染，同时通过标准输出流向后端传递 JSON 实时进度。
 
 ### 目标
 
-1.  创建符合白皮书第 7 节规范的根目录结构（`packs`, `backend`, `renderer`, `frontend`）。
-2.  生成预置的图包配置：`wireframe-cube/pack.json` 和 `simple-render-cube/pack.json`。
-3.  初始化前端 Vite 构建框架的基础配置文件（`package.json`, `vite.config.js`, `index.html`）。
-4.  为后端和渲染器创建初始的代码桩文件，等待后续逻辑填充。
+1.  实现命令行参数解析，从 `--config` 获取 `pack.json` 路径。
+2.  构建自动化的 Blender 场景重置逻辑（清除默认场景、生成目标立方体、创建渲染摄像机）。
+3.  实现基于球坐标系的摄像机定位算法（支持 pitch, yaw, roll, distance 和 focal_length 随机约束）。
+4.  实现 Workbench 渲染器配置：
+    *   `WIREFRAME_ONLY` 模式：白底黑线纯线框呈现。
+    *   `SIMPLE_MATCAP` 模式：带 Cavity 腔体阴影的三面光影呈现。
+5.  遍历渲染，实时向 `stdout` 输出单行进度 JSON：`{"type": "PROGRESS", "current": i, "total": N, "file": "cube_XXX.png"}`。
+6.  渲染完成后自动创建并生成 `images/data.json` 索引文件。
 
 ### 基本原理
 
-使用 `run_command` 批量建立目录树和空文件是最快速、最不易出错的方法。随后，使用 `write_file` 精确写入各模块最核心的初始配置文件。将后端代理配置提前写入 `vite.config.js` 可以为前后端联调做好环境准备。
+Blender 内置的 Workbench 渲染器（`BLENDER_WORKBENCH`）非常适合生成非真实感（NPR）的结构图与速写参考图，且渲染速度比 EEVEE/Cycles 快数倍。摄像机通过方向向量 `to_track_quat('-Z', 'Y')` 实时锁定世界中心原点 `(0, 0, 0)`，再施加 roll 轴旋转，确保目标立方体始终处于视图中央。
 
 ### 标签
 
-#intent/architect #intent/build #flow/ready #priority/high #comp/build #concept/config #ai/delegate #task/domain/project #task/object/scaffold #task/action/initialization #task/state/begin #task/status/active
+#intent/build #flow/ready #priority/high #comp/engine #concept/executor #scope/core #ai/instruct #task/domain/renderer #task/object/blender-worker #task/action/implementation #task/state/continue #task/status/active
 
 ---
 
 ### Script
 
-#### Acts 1: 构建项目的目录树结构与文件桩
+#### Acts 1: 编写 `render_worker.py` 核心逻辑
 
-首先，我们将一次性创建所有的核心文件夹以及后端和渲染器的核心文件占位符。
-
-~~~~~act
-run_command
-~~~~~
-~~~~~bash
-mkdir -p packs/wireframe-cube/images
-mkdir -p packs/simple-render-cube/images
-mkdir -p backend renderer
-mkdir -p frontend/public frontend/src/views
-touch backend/main.py backend/pack_manager.py backend/ws_manager.py
-touch renderer/render_worker.py
-touch frontend/src/main.js frontend/src/style.css frontend/src/api.js
-touch README.md
-~~~~~
-
-#### Acts 2: 预设图包 1 - 纯轮廓线立方体配置
-
-写入白皮书中定义的 `wireframe-cube` 图包配置。这属于纯结构练习配置。
+我们将使用 `write_file` 写入完整的 Blender Python 脚本。由于在无头模式（`--background`）下运行，我们将利用 `sys.argv` 提取参数，并通过 `bpy.context.scene.display.shading` 来配置 Workbench 的渲染属性，最后通过向 `stdout` 打印 JSON 实现与后端的进程间通信。
 
 ~~~~~act
 write_file
-packs/wireframe-cube/pack.json
+renderer/render_worker.py
 ~~~~~
-~~~~~json
-{
-  "version": "1.0",
-  "id": "wireframe-cube",
-  "name": "纯轮廓线立方体",
-  "description": "仅保留几何边缘线，无阴影干扰，适合结构透视与灭点练习",
-  "author": "RenderRef",
-  "render_config": {
-    "count": 30,
-    "resolution": [800, 800],
-    "style": {
-      "mode": "WIREFRAME_ONLY",      
-      "line_width": 2.0,
-      "background": "SOLID_WHITE",   
-      "show_hidden_edges": false
-    },
-    "camera_constraints": {
-      "pitch_range": [-45, 45],
-      "yaw_range": [0, 360],
-      "roll_range": [-15, 15],
-      "distance_range": [4.0, 11.0],
-      "focal_lengths": [24, 35, 50, 85]
-    }
-  }
-}
-~~~~~
+~~~~~python
+import bpy
+import sys
+import json
+import math
+import random
+import mathutils
+from pathlib import Path
+import argparse
 
-#### Acts 3: 预设图包 2 - 简单光影结构配置
+def parse_args():
+    # Blender 传递给 Python 脚本的参数位于 '--' 之后
+    if "--" not in sys.argv:
+        return []
+    argv = sys.argv[sys.argv.index("--") + 1:]
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", required=True, help="Path to pack.json")
+    return parser.parse_args(argv)
 
-写入 `simple-render-cube` 配置，调整其 `style.mode` 为简单的 MatCap 光影，用于体积感练习。
+def setup_scene(style_cfg):
+    # 1. 清理默认场景
+    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.object.delete()
 
-~~~~~act
-write_file
-packs/simple-render-cube/pack.json
-~~~~~
-~~~~~json
-{
-  "version": "1.0",
-  "id": "simple-render-cube",
-  "name": "简单光影结构立方体",
-  "description": "开启 Cavity 腔体阴影和简单明暗，提供清晰的三面关系与体积感",
-  "author": "RenderRef",
-  "render_config": {
-    "count": 30,
-    "resolution": [800, 800],
-    "style": {
-      "mode": "SIMPLE_MATCAP",      
-      "background": "SOLID_WHITE"
-    },
-    "camera_constraints": {
-      "pitch_range": [-45, 45],
-      "yaw_range": [0, 360],
-      "roll_range": [-15, 15],
-      "distance_range": [4.0, 11.0],
-      "focal_lengths": [24, 35, 50, 85]
-    }
-  }
-}
-~~~~~
+    # 2. 生成目标立方体
+    bpy.ops.mesh.primitive_cube_add(size=2.0, location=(0, 0, 0))
+    cube = bpy.context.object
 
-#### Acts 4: 初始化前端环境
+    # 3. 生成摄像机并设为主摄像机
+    bpy.ops.object.camera_add(location=(0, -5, 0))
+    camera = bpy.context.object
+    bpy.context.scene.camera = camera
 
-在 `frontend/` 目录下创建基本的 Vite 原生 JS 项目配置和入口 HTML。
+    # 4. 配置 Workbench 渲染器
+    scene = bpy.context.scene
+    scene.render.engine = 'BLENDER_WORKBENCH'
 
-~~~~~act
-write_file
-frontend/package.json
-~~~~~
-~~~~~json
-{
-  "name": "renderref-frontend",
-  "private": true,
-  "version": "0.1.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
-  },
-  "devDependencies": {
-    "vite": "^5.0.0"
-  }
-}
-~~~~~
+    shading = scene.display.shading
+    mode = style_cfg.get("mode", "WIREFRAME_ONLY")
 
-~~~~~act
-write_file
-frontend/vite.config.js
-~~~~~
-~~~~~javascript
-import { defineConfig } from 'vite';
+    if mode == "WIREFRAME_ONLY":
+        shading.type = 'WIREFRAME'
+        shading.wireframe_color_type = 'SINGLE'
+        shading.single_color = (0, 0, 0) # 黑线
+        shading.background_type = 'VIEWPORT'
+        shading.background_color = (1, 1, 1) # 白底
+        # 线条粗细在此模式下由渲染引擎自动调整，也可配合后期合成，此处保持纯粹的几何黑线
 
-export default defineConfig({
-  server: {
-    port: 3000,
-    proxy: {
-      // 代理后端 REST API
-      '/api': {
-        target: 'http://127.0.0.1:8000',
-        changeOrigin: true
-      },
-      // 代理后端 WebSocket
-      '/api/ws': {
-        target: 'ws://127.0.0.1:8000',
-        ws: true
-      }
-    }
-  }
-});
-~~~~~
+    elif mode == "SIMPLE_MATCAP":
+        shading.type = 'SOLID'
+        shading.light = 'MATCAP'
+        shading.show_cavity = True
+        shading.cavity_type = 'BOTH'
+        shading.background_type = 'VIEWPORT'
+        shading.background_color = (1, 1, 1) # 白底
 
-~~~~~act
-write_file
-frontend/index.html
-~~~~~
-~~~~~html
-<!doctype html>
-<html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>RenderRef - 空间透视练习</title>
-  </head>
-  <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.js"></script>
-  </body>
-</html>
+    return camera
+
+def main():
+    args = parse_args()
+    if not args:
+        sys.exit("Error: No arguments provided. Use '--' before script arguments.")
+        
+    config_path = Path(args.config).resolve()
+    if not config_path.exists():
+        sys.exit(f"Error: Config file not found: {config_path}")
+        
+    with open(config_path, "r", encoding="utf-8") as f:
+        pack_cfg = json.load(f)
+        
+    render_cfg = pack_cfg.get("render_config", {})
+    count = render_cfg.get("count", 10)
+    res = render_cfg.get("resolution", [800, 800])
+    cam_const = render_cfg.get("camera_constraints", {})
+    
+    # 目录准备
+    pack_dir = config_path.parent
+    images_dir = pack_dir / "images"
+    images_dir.mkdir(parents=True, exist_ok=True)
+    
+    # 全局渲染设置
+    bpy.context.scene.render.resolution_x = res[0]
+    bpy.context.scene.render.resolution_y = res[1]
+    bpy.context.scene.render.film_transparent = False
+    bpy.context.scene.render.image_settings.color_mode = 'RGB'
+    
+    camera = setup_scene(render_cfg.get("style", {}))
+    
+    metadata = []
+    
+    for i in range(count):
+        # 1. 随机生成相机参数
+        pitch = random.uniform(cam_const.get("pitch_range", [-45, 45])[0], cam_const.get("pitch_range", [-45, 45])[1])
+        yaw = random.uniform(cam_const.get("yaw_range", [0, 360])[0], cam_const.get("yaw_range", [0, 360])[1])
+        roll = random.uniform(cam_const.get("roll_range", [-15, 15])[0], cam_const.get("roll_range", [-15, 15])[1])
+        dist = random.uniform(cam_const.get("distance_range", [4.0, 11.0])[0], cam_const.get("distance_range", [4.0, 11.0])[1])
+        focal = random.choice(cam_const.get("focal_lengths", [50]))
+        
+        # 2. 球坐标系转换为笛卡尔坐标系 (Blender 中 Z 轴朝上)
+        # 约定 yaw=0 时摄像机位于 -Y 轴望向中心
+        x = dist * math.cos(math.radians(pitch)) * math.sin(math.radians(yaw))
+        y = -dist * math.cos(math.radians(pitch)) * math.cos(math.radians(yaw))
+        z = dist * math.sin(math.radians(pitch))
+        
+        camera.location = (x, y, z)
+        camera.data.lens = focal
+        
+        # 3. 锁定中心并施加 Roll 旋转
+        direction = -camera.location.normalized()
+        rot_quat = direction.to_track_quat('-Z', 'Y') # Z轴朝向原点，Y轴朝上
+        roll_quat = mathutils.Quaternion((0, 0, 1), math.radians(roll))
+        camera.rotation_euler = (rot_quat @ roll_quat).to_euler()
+        
+        # 4. 执行渲染
+        filename = f"cube_{i:03d}.png"
+        filepath = images_dir / filename
+        bpy.context.scene.render.filepath = str(filepath)
+        
+        bpy.ops.render.render(write_still=True)
+        
+        # 5. 向 stdout 输出 JSON 进度
+        progress = {
+            "type": "PROGRESS",
+            "current": i + 1,
+            "total": count,
+            "file": filename,
+            "percentage": round(((i + 1) / count) * 100, 1)
+        }
+        print(json.dumps(progress), flush=True)
+        
+        # 6. 收集元数据
+        metadata.append({
+            "id": i,
+            "filename": filename,
+            "pitch": round(pitch, 2),
+            "yaw": round(yaw, 2),
+            "roll": round(roll, 2),
+            "distance": round(dist, 2),
+            "focal_length": focal
+        })
+        
+    # 保存元数据到 data.json
+    data_json_path = images_dir / "data.json"
+    with open(data_json_path, "w", encoding="utf-8") as f:
+        json.dump(metadata, f, indent=2)
+        
+    print(json.dumps({"type": "FINISHED", "total": count}), flush=True)
+
+if __name__ == "__main__":
+    main()
 ~~~~~
 
 ### 下一步建议
 
-目录及配置文件骨架已就位，建议下一步按白皮书制定的路线图进入**阶段一（渲染核验证）**：
-- 实现 `renderer/render_worker.py`。我们将编写调用 Blender `bpy` API 的代码，使其能够读取 `pack.json`，在无头模式下生成指定角度与样式的图片，并输出 `data.json` 和进度日志。
+现在我们已经拥有了底层的渲染引擎，可以通过命令行直接验证其运行情况。
+
+建议执行下一步：**进行本地 CLI 验证与进入阶段二（后端服务搭建）**。
+1.  你可以在终端中手动执行 `blender --background --python renderer/render_worker.py -- --config packs/wireframe-cube/pack.json`，检查是否成功输出了 JSON 日志，并验证生成的图片。
+2.  确认渲染器无误后，我们将使用 FastAPI 编写 `backend/main.py` 和 `backend/ws_manager.py`，实现通过 REST API 触发渲染，并通过 `asyncio.create_subprocess_exec` 捕获该脚本的 stdout，最终通过 WebSocket 推送至前端。
