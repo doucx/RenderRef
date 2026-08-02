@@ -36,22 +36,29 @@ def setup_scene(style_cfg):
 
     shading = scene.display.shading
     mode = style_cfg.get("mode", "WIREFRAME_ONLY")
+    
+    # 强制将世界环境设为纯白背景，确保无头渲染时不受视口限制
+    world = scene.world
+    world.use_nodes = False
+    world.color = (1, 1, 1)
+    shading.background_type = 'WORLD'
 
     if mode == "WIREFRAME_ONLY":
-        shading.type = 'WIREFRAME'
-        shading.wireframe_color_type = 'OBJECT'
-        cube.color = (0, 0, 0, 1) # 黑线
-        shading.background_type = 'VIEWPORT'
-        shading.background_color = (1, 1, 1) # 白底
-        # 线条粗细在此模式下由渲染引擎自动调整，也可配合后期合成，此处保持纯粹的几何黑线
+        # 使用实体化线框保证无头渲染时的清晰度与稳定性
+        shading.type = 'SOLID'
+        shading.light = 'FLAT'
+        shading.color_type = 'OBJECT'
+        cube.color = (0, 0, 0, 1)
+        
+        # 添加线框修改器，赋予线条实体物理厚度
+        wire_mod = cube.modifiers.new(name="Wireframe", type='WIREFRAME')
+        wire_mod.thickness = 0.03
 
     elif mode == "SIMPLE_MATCAP":
         shading.type = 'SOLID'
         shading.light = 'MATCAP'
         shading.show_cavity = True
         shading.cavity_type = 'BOTH'
-        shading.background_type = 'VIEWPORT'
-        shading.background_color = (1, 1, 1) # 白底
 
     return camera
 
