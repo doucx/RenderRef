@@ -2,6 +2,8 @@ import os
 import io
 import sys
 import json
+import shutil
+import tempfile
 import asyncio
 import zipfile
 from pathlib import Path
@@ -67,14 +69,16 @@ async def run_blender_render(pack_id: str):
             stderr=asyncio.subprocess.STDOUT
         )
 
+        LOG_PREFIX = "RENDERREF_LOG:"
         while True:
             line = await proc.stdout.readline()
             if not line:
                 break
             line_str = line.decode("utf-8", errors="replace").strip()
-            if line_str.startswith("{") and line_str.endswith("}"):
+            if LOG_PREFIX in line_str:
+                raw_json = line_str.split(LOG_PREFIX, 1)[1]
                 try:
-                    data = json.loads(line_str)
+                    data = json.loads(raw_json)
                     if data.get("type") == "PROGRESS":
                         curr = data.get("current", 0)
                         tot = data.get("total", 1)
@@ -148,7 +152,7 @@ async def import_pack(file: UploadFile = File(...)):
             temp_path.unlink()
 
 @app.get("/api/packs/{pack_id}/export")
-async def export_pack(pack_id: str, mode: str = "config"):
+async def export_pack(pack_id: str, mode: str = "config", background_tasks: BackgroundTasks = None):
     pack_dir = packs_path / pack_id
     if not pack_dir.exists():
         raise HTTPException(status_code=404, detail="Pack not found")
@@ -163,18 +167,23 @@ async def export_pack(pack_id: str, mode: str = "config"):
             media_type="application/json"
         )
     elif mode == "full":
-        zip_buffer = io.BytesIO()
-        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zip_file:
+        temp_zip = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
+        temp_zip.close()
+        
+        with zipfile.ZipFile(temp_zip.name, "w", zipfile.ZIP_DEFLATED) as zip_file:
             for root, _, files in os.walk(pack_dir):
                 for file in files:
                     file_path = Path(root) / file
                     arcname = file_path.relative_to(packs_path)
                     zip_file.write(file_path, arcname)
-        zip_buffer.seek(0)
-        return Response(
-            content=zip_buffer.getvalue(),
-            media_type="application/zip",
-            headers={"Content-Disposition": f"attachment; filename={pack_id}.rrpack"}
+
+        if background_tasks:
+            background_tasks.add_task(os.unlink, temp_zip.name)
+
+        return FileResponse(
+            path=temp_zip.name,
+            filename=f"{pack_id}.rrpack",
+            media_type="application/zip"
         )
     else:
         raise HTTPException(status_code=400, detail="Invalid export mode. Use 'config' or 'full'.")

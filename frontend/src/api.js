@@ -41,16 +41,36 @@ export async function getPackImageData(packId) {
 export function subscribeProgress(onMessage) {
   const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
   const wsUrl = `${protocol}//${window.location.host}/api/ws/progress`;
-  const socket = new WebSocket(wsUrl);
+  let socket = null;
+  let reconnectTimer = null;
 
-  socket.onmessage = (event) => {
-    try {
-      const data = JSON.parse(event.data);
-      onMessage(data);
-    } catch (e) {
-      console.error('WS parse error', e);
+  function connect() {
+    socket = new WebSocket(wsUrl);
+
+    socket.onmessage = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        onMessage(data);
+      } catch (e) {
+        console.error('WS parse error', e);
+      }
+    };
+
+    socket.onclose = () => {
+      reconnectTimer = setTimeout(connect, 3000);
+    };
+
+    socket.onerror = () => {
+      if (socket) socket.close();
+    };
+  }
+
+  connect();
+
+  return {
+    close: () => {
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      if (socket) socket.close();
     }
   };
-
-  return socket;
 }
