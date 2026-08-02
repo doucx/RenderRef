@@ -48,6 +48,7 @@ export async function renderPractice(container, packId, settings, onExit) {
   let currentIndex = 0;
   let isPaused = false;
   let isMirrored = false;
+  let isFinished = false;
   let startTime = Date.now();
   let pausedTimeLeft = settings.duration * 1000;
   let animFrameId = null;
@@ -96,12 +97,15 @@ export async function renderPractice(container, packId, settings, onExit) {
   }
 
   function tick() {
+    if (isFinished) return;
+
     if (!isPaused) {
       const elapsed = Date.now() - startTime;
       const remaining = pausedTimeLeft - elapsed;
 
       if (remaining <= 0) {
         showNextImage();
+        if (isFinished) return;
       } else {
         const pct = (remaining / (settings.duration * 1000)) * 100;
         timerFill.style.width = `${pct}%`;
@@ -111,6 +115,7 @@ export async function renderPractice(container, packId, settings, onExit) {
   }
 
   function showCompletion() {
+    isFinished = true;
     if (animFrameId) cancelAnimationFrame(animFrameId);
     window.removeEventListener('keydown', handleKeyDown);
 
@@ -180,6 +185,7 @@ export async function renderPractice(container, packId, settings, onExit) {
   }
 
   function cleanupAndExit() {
+    isFinished = true;
     if (animFrameId) cancelAnimationFrame(animFrameId);
     window.removeEventListener('keydown', handleKeyDown);
     onExit();
