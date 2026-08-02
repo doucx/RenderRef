@@ -126,28 +126,30 @@ def create_pack(data: dict) -> Dict[str, Any]:
         "name": data.get("name", "新练习图包"),
         "description": data.get("description", "请输入图包描述"),
         "author": data.get("author", "RenderRef User"),
-        "render_config": data.get("render_config", {
-            "count": 30,
-            "resolution": [800, 800],
-            "style": {
-                "mode": "SIMPLE_MATCAP",
-                "background": "SOLID_WHITE"
+        "render_config": data.get(
+            "render_config",
+            {
+                "count": 30,
+                "resolution": [800, 800],
+                "style": {"mode": "SIMPLE_MATCAP", "background": "SOLID_WHITE"},
+                "camera_constraints": {
+                    "pitch_range": [-45, 45],
+                    "yaw_range": [0, 360],
+                    "roll_range": [-15, 15],
+                    "distance_range": [4.0, 11.0],
+                    "focal_lengths": [24, 35, 50, 85],
+                },
             },
-            "camera_constraints": {
-                "pitch_range": [-45, 45],
-                "yaw_range": [0, 360],
-                "roll_range": [-15, 15],
-                "distance_range": [4.0, 11.0],
-                "focal_lengths": [24, 35, 50, 85]
-            }
-        })
+        ),
     }
     with open(config_path, "w", encoding="utf-8") as f:
         json.dump(default_pack, f, indent=2, ensure_ascii=False)
     return default_pack
 
 
-def update_pack(pack_id: str, data: dict, clear_rendered: bool = False) -> Dict[str, Any]:
+def update_pack(
+    pack_id: str, data: dict, clear_rendered: bool = False
+) -> Dict[str, Any]:
     packs_dir = get_packs_dir()
     target_dir = packs_dir / sanitize_pack_id(pack_id)
     config_path = target_dir / "pack.json"
