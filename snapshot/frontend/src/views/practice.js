@@ -1,4 +1,5 @@
 import { getPackImageData } from '../api.js';
+import { showToast } from '../utils/toast.js';
 
 export async function renderPractice(container, packId, settings, onExit) {
   let images = [];
@@ -8,7 +9,7 @@ export async function renderPractice(container, packId, settings, onExit) {
       images = [...images].sort(() => Math.random() - 0.5);
     }
   } catch (e) {
-    alert('加载练习数据失败: ' + e.message);
+    showToast('加载练习数据失败: ' + e.message, 'error');
     onExit();
     return;
   }
