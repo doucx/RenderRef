@@ -79,17 +79,22 @@ async def run_blender_render(pack_id: str):
         }
     )
 
+    print(f"[INFO] 启动 Blender 渲染任务: pack_id={pack_id}")
     try:
         proc = await asyncio.create_subprocess_exec(
             *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
         )
 
         LOG_PREFIX = "RENDERREF_LOG:"
+        output_logs = []
         while True:
             line = await proc.stdout.readline()
             if not line:
                 break
             line_str = line.decode("utf-8", errors="replace").strip()
+            if not line_str:
+                continue
+
             if LOG_PREFIX in line_str:
                 raw_json = line_str.split(LOG_PREFIX, 1)[1]
                 try:
@@ -119,14 +124,22 @@ async def run_blender_render(pack_id: str):
                         )
                 except json.JSONDecodeError:
                     pass
+            else:
+                print(f"[Blender:{pack_id}] {line_str}")
+                output_logs.append(line_str)
+                if len(output_logs) > 50:
+                    output_logs.pop(0)
 
         await proc.wait()
         if proc.returncode != 0:
+            err_details = "\n".join(output_logs[-10:]) if output_logs else "无控制台日志"
+            err_msg = f"Blender 渲染进程异常退出 (退出码 {proc.returncode}):\n{err_details}"
+            print(f"[ERROR] {err_msg}")
             await manager.broadcast(
                 {
                     "task_id": pack_id,
                     "status": "FAILED",
-                    "message": f"Blender exited with code {proc.returncode}",
+                    "message": err_msg,
                 }
             )
         else:
@@ -134,6 +147,7 @@ async def run_blender_render(pack_id: str):
                 {"task_id": pack_id, "status": "FINISHED", "percentage": 100.0}
             )
     except Exception as e:
+        print(f"[ERROR] 渲染任务触发异常: {e}")
         await manager.broadcast(
             {"task_id": pack_id, "status": "ERROR", "message": str(e)}
         )
