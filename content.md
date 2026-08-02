@@ -1,179 +1,55 @@
-当前系统可观测性低的原因在于：后端在通过异步子进程执行 Blender 脚本时，仅过滤并解析了带有 `RENDERREF_LOG:` 前缀的特定 JSON 结构日志；对于脚本抛出的 Python 异常堆栈（Traceback）、警告和基础日志则被直接默默忽略。此外，当 Blender 进程异常退出时，广播给前端的信息仅为简陋的 `Blender exited with code X`，未附带任何报错细节。
+已收到你的指令。现在我将生成一个 `[COMMIT]` 计划，将上述两步的所有改动（修复 `primitives.py` 的类型导入错误，以及增强后端子进程可观测性与日志收集）统一打包提交到 Git 仓库中。
 
-为了提升系统的可观测性，我将调整 `backend/main.py` 的日志捕获与异常反馈机制：
-1. **控制台实时日志输出**：将 Blender 子进程产生的所有标准输出和错误日志实时打印到后端服务的终端。
-2. **错误日志上下文收集**：在内存中动态维护一个循环日志缓冲区（保留最后 50 行非结构化日志）。
-3. **详细错误回传**：当进程退出码不为 0 时，提取崩溃前的最后若干行堆栈信息，随 WebSocket 的 `FAILED` 状态广播回前端与控制台，以便快速定位问题。
-
-下面是提升系统可观测性的 Quipu WIP 计划：
-
-## [WIP] refactor: 增强后端 Blender 进程日志输出与错误排查可观测性
+## [COMMIT] fix(renderer & backend): 修复primitives导入错误并大幅提升渲染进程可观测性
 
 ### 用户需求
-提高后端执行 Blender 渲染任务时的可观测性，使开发者可以在后端控制台直接看到 Blender 的实时输出，且当渲染任务发生异常时能在控制台和前端收到详细的 Traceback 报错信息，而不是不透明的退出码。
+将之前修复的 `renderer/objects/primitives.py` 中缺失的 `Any` 导入以及后端 `backend/main.py` 增强的可观测性日志收集机制打包提交。
 
 ### 评论
-提高子进程调用的透明度是系统稳定性和可维护性的关键环节。引入控制台日志流与上下文错误收集缓冲区后，即使未来的脚本或环境发生任何故障，开发者和用户都能第一时间查看到具体的 Python 堆栈或环境错误。
+这两项改动相辅相成：第一项修复了导致渲染崩溃的根源，第二项从系统架构层面确保了未来如果再发生任何 Blender 脚本崩溃或异常，能够直接将详细的错误堆栈输出到控制台并通知前端，极大地提升了 DX（开发者体验）和系统的鲁棒性。
 
 ### 目标
-1. 实时将 Blender 子进程的非结构化日志（如 stdout/stderr/Traceback）输出到后端控制台。
-2. 收集最近的输出日志缓冲区。
-3. 在渲染崩溃（退出码不为 0）时，将包含堆栈上下文信息的详细错误消息打包广播至客户端并记录日志。
+执行 `git add` 并创建结构清晰、内容详尽的 Git Commit。
 
 ### 基本原理
-修改 `backend/main.py` 中的 `run_blender_render` 逻辑：在逐行读取 `proc.stdout` 时，除了识别 `RENDERREF_LOG:` JSON 进度通知外，将其余行同步重定向输出至标准终端 `print()`，并装入一个最大长度为 50 行的滑动窗口列表。当 `proc.returncode != 0` 时，拼接最后 10 行输出作为错误消息回传。
+按照 Quipu 协议的“脚本与 Git 操作互斥”原则，所有文件系统变更已经完成并在环境中准备就绪。本计划专注于封装 Git 提交动作，为这一阶段的工作画上完整的句号。
 
 ### 标签
-#intent/refine #flow/ready #priority/high #comp/engine #concept/executor #scope/ux #scope/dx #ai/instruct #task/domain/backend #task/object/logging-observability #task/action/refactor #task/state/begin
+#intent/tooling #flow/ready #priority/high #comp/engine #comp/runtime #scope/core #scope/dx #ai/instruct #task/domain/renderer #task/object/git-commit #task/action/integration #task/state/end
 
 ---
 
 ### Script
 
-#### Acts 1: 优化 `backend/main.py` 中 Blender 子进程的日志捕获与错误响应
+#### Acts 1: 添加更改到暂存区
+
+将修改后的 `renderer/objects/primitives.py` 和 `backend/main.py` 添加到 Git 暂存区。
 
 ~~~~~act
-patch_file
+git_add
+renderer/objects/primitives.py
 backend/main.py
 ~~~~~
-~~~~~python.old
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
-        )
 
-        LOG_PREFIX = "RENDERREF_LOG:"
-        while True:
-            line = await proc.stdout.readline()
-            if not line:
-                break
-            line_str = line.decode("utf-8", errors="replace").strip()
-            if LOG_PREFIX in line_str:
-                raw_json = line_str.split(LOG_PREFIX, 1)[1]
-                try:
-                    data = json.loads(raw_json)
-                    if data.get("type") == "PROGRESS":
-                        curr = data.get("current", 0)
-                        tot = data.get("total", 1)
-                        await manager.broadcast(
-                            {
-                                "task_id": pack_id,
-                                "status": "RENDERING",
-                                "current": curr,
-                                "total": tot,
-                                "current_file": data.get("file", ""),
-                                "percentage": round((curr / tot) * 100, 1),
-                            }
-                        )
-                    elif data.get("type") == "FINISHED":
-                        await manager.broadcast(
-                            {
-                                "task_id": pack_id,
-                                "status": "COMPLETED",
-                                "current": data.get("total"),
-                                "total": data.get("total"),
-                                "percentage": 100.0,
-                            }
-                        )
-                except json.JSONDecodeError:
-                    pass
+#### Acts 2: 创建 Git 提交
 
-        await proc.wait()
-        if proc.returncode != 0:
-            await manager.broadcast(
-                {
-                    "task_id": pack_id,
-                    "status": "FAILED",
-                    "message": f"Blender exited with code {proc.returncode}",
-                }
-            )
-        else:
-            await manager.broadcast(
-                {"task_id": pack_id, "status": "FINISHED", "percentage": 100.0}
-            )
-    except Exception as e:
-        await manager.broadcast(
-            {"task_id": pack_id, "status": "ERROR", "message": str(e)}
-        )
-    finally:
-        active_tasks.pop(pack_id, None)
+为本次改进创建规范的提交记录。
+
+~~~~~act
+git_commit
 ~~~~~
-~~~~~python.new
-    print(f"[INFO] 启动 Blender 渲染任务: pack_id={pack_id}")
-    try:
-        proc = await asyncio.create_subprocess_exec(
-            *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT
-        )
+~~~~~text
+fix(renderer & backend): fix primitives import error and enhance process observability
 
-        LOG_PREFIX = "RENDERREF_LOG:"
-        output_logs = []
-        while True:
-            line = await proc.stdout.readline()
-            if not line:
-                break
-            line_str = line.decode("utf-8", errors="replace").strip()
-            if not line_str:
-                continue
-
-            if LOG_PREFIX in line_str:
-                raw_json = line_str.split(LOG_PREFIX, 1)[1]
-                try:
-                    data = json.loads(raw_json)
-                    if data.get("type") == "PROGRESS":
-                        curr = data.get("current", 0)
-                        tot = data.get("total", 1)
-                        await manager.broadcast(
-                            {
-                                "task_id": pack_id,
-                                "status": "RENDERING",
-                                "current": curr,
-                                "total": tot,
-                                "current_file": data.get("file", ""),
-                                "percentage": round((curr / tot) * 100, 1),
-                            }
-                        )
-                    elif data.get("type") == "FINISHED":
-                        await manager.broadcast(
-                            {
-                                "task_id": pack_id,
-                                "status": "COMPLETED",
-                                "current": data.get("total"),
-                                "total": data.get("total"),
-                                "percentage": 100.0,
-                            }
-                        )
-                except json.JSONDecodeError:
-                    pass
-            else:
-                print(f"[Blender:{pack_id}] {line_str}")
-                output_logs.append(line_str)
-                if len(output_logs) > 50:
-                    output_logs.pop(0)
-
-        await proc.wait()
-        if proc.returncode != 0:
-            err_details = "\n".join(output_logs[-10:]) if output_logs else "无控制台日志"
-            err_msg = f"Blender 渲染进程异常退出 (退出码 {proc.returncode}):\n{err_details}"
-            print(f"[ERROR] {err_msg}")
-            await manager.broadcast(
-                {
-                    "task_id": pack_id,
-                    "status": "FAILED",
-                    "message": err_msg,
-                }
-            )
-        else:
-            await manager.broadcast(
-                {"task_id": pack_id, "status": "FINISHED", "percentage": 100.0}
-            )
-    except Exception as e:
-        print(f"[ERROR] 渲染任务触发异常: {e}")
-        await manager.broadcast(
-            {"task_id": pack_id, "status": "ERROR", "message": str(e)}
-        )
-    finally:
-        active_tasks.pop(pack_id, None)
+1. Fixes a 'NameError: name 'Any' is not defined' crash in renderer/objects/primitives.py
+   caused by using 'Tuple[Any, Any]' type annotation without importing 'Any' from 'typing'.
+2. Significantly improves backend observability by capturing and streaming all non-JSON
+   Blender stdout/stderr output directly to the backend terminal console.
+3. Implements a rolling error log buffer (last 50 lines) in backend/main.py that automatically
+   extracts and broadcasts the tail context when the Blender subprocess exits with a non-zero code,
+   enabling immediate and clear error feedback on both backend logs and frontend UI.
 ~~~~~
 
 ### 下一步建议
-修改完成后，如果 Blender 运行过程中再发生任何脚本语法错误、文件路径缺失或渲染问题，后端控制台将实时打出日志，并且前端弹窗/Toast 会准确显示报错的具体上下文堆栈。确认满意后可进行系统的 Git 提交。
+- **测试验证**: 建议重新启动后端服务，在前端点击图包的“生成图片”，确认控制台能够实时打印渲染日志，且如有异常可直观展示。
+- **功能拓展**: 后续可考虑为前端渲染进度弹窗增加一个“查看详细日志”的折叠面板，直接在 UI 中呈现后端捕获的 Blender 原始输出。
