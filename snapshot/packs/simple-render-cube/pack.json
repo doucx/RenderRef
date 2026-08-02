@@ -6,17 +6,37 @@
   "author": "RenderRef",
   "render_config": {
     "count": 30,
-    "resolution": [800, 800],
+    "resolution": [
+      800,
+      800
+    ],
     "style": {
-      "mode": "SIMPLE_MATCAP",      
+      "mode": "SIMPLE_MATCAP",
       "background": "SOLID_WHITE"
     },
     "camera_constraints": {
-      "pitch_range": [-45, 45],
-      "yaw_range": [0, 360],
-      "roll_range": [-15, 15],
-      "distance_range": [4.0, 11.0],
-      "focal_lengths": [24, 35, 50, 85]
+      "pitch_range": [
+        -45,
+        45
+      ],
+      "yaw_range": [
+        0,
+        360
+      ],
+      "roll_range": [
+        -15,
+        15
+      ],
+      "distance_range": [
+        7,
+        11
+      ],
+      "focal_lengths": [
+        24,
+        35,
+        50,
+        85
+      ]
     }
   }
 }
