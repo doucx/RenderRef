@@ -132,7 +132,7 @@ def main():
             "file": filename,
             "percentage": round(((i + 1) / count) * 100, 1)
         }
-        print(json.dumps(progress), flush=True)
+        print(f"RENDERREF_LOG:{json.dumps(progress)}", flush=True)
         
         # 6. 收集元数据
         metadata.append({
@@ -150,7 +150,7 @@ def main():
     with open(data_json_path, "w", encoding="utf-8") as f:
         json.dump(metadata, f, indent=2)
         
-    print(json.dumps({"type": "FINISHED", "total": count}), flush=True)
+    print(f"RENDERREF_LOG:{json.dumps({'type': 'FINISHED', 'total': count})}", flush=True)
 
 if __name__ == "__main__":
     main()

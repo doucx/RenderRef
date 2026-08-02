@@ -74,11 +74,10 @@ export async function renderPractice(container, packId, settings, onExit) {
 
       if (remaining <= 0) {
         showImage(currentIndex + 1);
-        return;
+      } else {
+        const pct = (remaining / (settings.duration * 1000)) * 100;
+        timerFill.style.width = `${pct}%`;
       }
-
-      const pct = (remaining / (settings.duration * 1000)) * 100;
-      timerFill.style.width = `${pct}%`;
     }
     animFrameId = requestAnimationFrame(tick);
   }
