@@ -39,8 +39,8 @@ def setup_scene(style_cfg):
 
     if mode == "WIREFRAME_ONLY":
         shading.type = 'WIREFRAME'
-        shading.wireframe_color_type = 'SINGLE'
-        shading.single_color = (0, 0, 0) # 黑线
+        shading.wireframe_color_type = 'OBJECT'
+        cube.color = (0, 0, 0, 1) # 黑线
         shading.background_type = 'VIEWPORT'
         shading.background_color = (1, 1, 1) # 白底
         # 线条粗细在此模式下由渲染引擎自动调整，也可配合后期合成，此处保持纯粹的几何黑线
