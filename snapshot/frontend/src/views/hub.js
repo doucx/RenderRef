@@ -29,8 +29,11 @@ export function renderHub(container, onStartConfig, onOpenProgress, onCreateNewP
   async function loadPacks() {
     try {
       const packs = await getPacks();
-      packGrid.innerHTML = packs.map(pack => `
-        <div class="pack-card">
+      packGrid.innerHTML = packs.map(pack => {
+        const hasBg = pack.is_rendered;
+        const bgStyle = hasBg ? `style="--bg-url: url('/packs/${pack.id}/images/cube_000.png');"` : '';
+        return `
+        <div class="pack-card ${hasBg ? 'has-bg' : ''}" ${bgStyle}>
           <div>
             <div class="pack-title">${pack.name}</div>
             <div class="pack-desc">${pack.description}</div>
@@ -40,6 +43,8 @@ export function renderHub(container, onStartConfig, onOpenProgress, onCreateNewP
               </span>
             </div>
           </div>
+`;
+      }).join('');
           <div class="pack-actions">
             ${pack.is_rendered ? `
               <button class="btn start-btn" data-id="${pack.id}">🚀 开始练习</button>
