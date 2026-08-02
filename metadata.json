@@ -1,1 +1,1 @@
-{"meta_version": "1.0", "summary": "Capture: A .gitignore, A LICENSE", "type": "capture", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785672122.609116, "duration_ms": 0}}
+{"meta_version": "1.0", "summary": "[WIP] feat: 初始化 RenderRef 项目结构与预设图包配置", "type": "plan", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785672130.9532442, "duration_ms": 0}}

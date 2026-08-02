@@ -1,0 +1,22 @@
+{
+  "version": "1.0",
+  "id": "simple-render-cube",
+  "name": "简单光影结构立方体",
+  "description": "开启 Cavity 腔体阴影和简单明暗，提供清晰的三面关系与体积感",
+  "author": "RenderRef",
+  "render_config": {
+    "count": 30,
+    "resolution": [800, 800],
+    "style": {
+      "mode": "SIMPLE_MATCAP",      
+      "background": "SOLID_WHITE"
+    },
+    "camera_constraints": {
+      "pitch_range": [-45, 45],
+      "yaw_range": [0, 360],
+      "roll_range": [-15, 15],
+      "distance_range": [4.0, 11.0],
+      "focal_lengths": [24, 35, 50, 85]
+    }
+  }
+}
