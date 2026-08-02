@@ -90,3 +90,74 @@ def import_pack_file(file_path: Path) -> Dict[str, Any]:
         return {"status": "success"}
     else:
         raise ValueError("Unsupported format")
+
+
+def delete_pack(pack_id: str) -> bool:
+    packs_dir = get_packs_dir()
+    target_dir = packs_dir / sanitize_pack_id(pack_id)
+    if target_dir.exists() and target_dir.is_dir():
+        shutil.rmtree(target_dir)
+        return True
+    return False
+
+
+def clear_pack_rendered(pack_id: str) -> bool:
+    packs_dir = get_packs_dir()
+    images_dir = packs_dir / sanitize_pack_id(pack_id) / "images"
+    if images_dir.exists() and images_dir.is_dir():
+        shutil.rmtree(images_dir)
+        return True
+    return False
+
+
+def create_pack(data: dict) -> Dict[str, Any]:
+    pack_id = sanitize_pack_id(data.get("id", ""))
+    packs_dir = get_packs_dir()
+    target_dir = packs_dir / pack_id
+    if target_dir.exists():
+        raise ValueError(f"ID '{pack_id}' 的图包已存在")
+
+    target_dir.mkdir(parents=True, exist_ok=True)
+    config_path = target_dir / "pack.json"
+
+    default_pack = {
+        "version": "1.0",
+        "id": pack_id,
+        "name": data.get("name", "新练习图包"),
+        "description": data.get("description", "请输入图包描述"),
+        "author": data.get("author", "RenderRef User"),
+        "render_config": data.get("render_config", {
+            "count": 30,
+            "resolution": [800, 800],
+            "style": {
+                "mode": "SIMPLE_MATCAP",
+                "background": "SOLID_WHITE"
+            },
+            "camera_constraints": {
+                "pitch_range": [-45, 45],
+                "yaw_range": [0, 360],
+                "roll_range": [-15, 15],
+                "distance_range": [4.0, 11.0],
+                "focal_lengths": [24, 35, 50, 85]
+            }
+        })
+    }
+    with open(config_path, "w", encoding="utf-8") as f:
+        json.dump(default_pack, f, indent=2, ensure_ascii=False)
+    return default_pack
+
+
+def update_pack(pack_id: str, data: dict, clear_rendered: bool = False) -> Dict[str, Any]:
+    packs_dir = get_packs_dir()
+    target_dir = packs_dir / sanitize_pack_id(pack_id)
+    config_path = target_dir / "pack.json"
+    if not config_path.exists():
+        raise ValueError(f"未找到 ID 为 '{pack_id}' 的图包")
+
+    with open(config_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, ensure_ascii=False)
+
+    if clear_rendered:
+        clear_pack_rendered(pack_id)
+
+    return data

@@ -1,13 +1,18 @@
 import { getPacks, generatePack, importPack, getExportUrl } from '../api.js';
 
-export function renderHub(container, onStartConfig, onOpenProgress) {
+import { deletePack, clearPackImages } from '../api.js';
+
+export function renderHub(container, onStartConfig, onOpenProgress, onCreateNewPack, onEditPackConfig) {
   container.innerHTML = `
     <header class="app-header">
       <div class="app-title">RenderRef</div>
-      <label class="btn btn-secondary">
-        📥 导入图包
-        <input type="file" id="import-input" accept=".json,.zip,.rrpack" style="display:none" />
-      </label>
+      <div style="display:flex; gap:0.5rem;">
+        <button class="btn" id="create-pack-btn">➕ 新建图包</button>
+        <label class="btn btn-secondary">
+          📥 导入图包
+          <input type="file" id="import-input" accept=".json,.zip,.rrpack" style="display:none" />
+        </label>
+      </div>
     </header>
     <main class="hub-container">
       <h2>练习图包</h2>
@@ -40,10 +45,13 @@ export function renderHub(container, onStartConfig, onOpenProgress) {
             ` : `
               <button class="btn gen-btn" data-id="${pack.id}">⚡ 生成图片</button>
             `}
-            <button class="btn btn-secondary export-cfg-btn" data-id="${pack.id}">导出配置</button>
+            <button class="btn btn-secondary edit-cfg-btn" data-id="${pack.id}">⚙️ 配置图包</button>
             ${pack.is_rendered ? `
+              <button class="btn btn-secondary clear-img-btn" data-id="${pack.id}">🧹 清除图片</button>
               <button class="btn btn-secondary export-full-btn" data-id="${pack.id}">导出完整包</button>
             ` : ''}
+            <button class="btn btn-secondary export-cfg-btn" data-id="${pack.id}">导出配置</button>
+            <button class="btn btn-secondary del-pack-btn" data-id="${pack.id}" style="color:#ef4444; border-color:#ef4444;">🗑️ 删除</button>
           </div>
         </div>
       `).join('');
@@ -72,10 +80,44 @@ export function renderHub(container, onStartConfig, onOpenProgress) {
         btn.onclick = () => window.location.href = getExportUrl(btn.dataset.id, 'full');
       });
 
+      packGrid.querySelectorAll('.edit-cfg-btn').forEach(btn => {
+        btn.onclick = () => onEditPackConfig(btn.dataset.id);
+      });
+
+      packGrid.querySelectorAll('.clear-img-btn').forEach(btn => {
+        btn.onclick = async () => {
+          if (confirm(`确定要清除图包 [${btn.dataset.id}] 已生成的渲染图片吗？`)) {
+            try {
+              await clearPackImages(btn.dataset.id);
+              alert('图片已清除');
+              loadPacks();
+            } catch (err) {
+              alert('清除失败: ' + err.message);
+            }
+          }
+        };
+      });
+
+      packGrid.querySelectorAll('.del-pack-btn').forEach(btn => {
+        btn.onclick = async () => {
+          if (confirm(`⚠️ 确定要彻底删除图包 [${btn.dataset.id}] 及其所有相关文件吗？此操作不可恢复！`)) {
+            try {
+              await deletePack(btn.dataset.id);
+              alert('图包删除成功！');
+              loadPacks();
+            } catch (err) {
+              alert('删除失败: ' + err.message);
+            }
+          }
+        };
+      });
+
     } catch (e) {
       packGrid.innerHTML = `<p style="color:red">加载图包失败: ${e.message}</p>`;
     }
   }
+
+  container.querySelector('#create-pack-btn').onclick = onCreateNewPack;
 
   importInput.onchange = async (e) => {
     const file = e.target.files[0];
