@@ -1,1 +1,1 @@
-{"meta_version": "1.0", "summary": "Capture: M pack_manager.py", "type": "capture", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785674735.4256155, "duration_ms": 0}}
+{"meta_version": "1.0", "summary": "[WIP] refactor(frontend): 将图包卡片次要操作合并至更多菜单 (dropdown)", "type": "plan", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785675592.5881, "duration_ms": 0}}

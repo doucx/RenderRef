@@ -47,15 +47,34 @@ export function renderHub(container, onStartConfig, onOpenProgress, onCreateNewP
               <button class="btn gen-btn" data-id="${pack.id}">⚡ 生成图片</button>
             `}
             <button class="btn btn-secondary edit-cfg-btn" data-id="${pack.id}">⚙️ 配置图包</button>
-            ${pack.is_rendered ? `
-              <button class="btn btn-secondary clear-img-btn" data-id="${pack.id}">🧹 清除图片</button>
-              <button class="btn btn-secondary export-full-btn" data-id="${pack.id}">导出完整包</button>
-            ` : ''}
-            <button class="btn btn-secondary export-cfg-btn" data-id="${pack.id}">导出配置</button>
-            <button class="btn btn-secondary del-pack-btn" data-id="${pack.id}" style="color:#ef4444; border-color:#ef4444;">🗑️ 删除</button>
+            <div class="dropdown">
+              <button class="btn btn-secondary dropdown-toggle" data-id="${pack.id}">•••</button>
+              <div class="dropdown-menu">
+                <button class="dropdown-item export-cfg-btn" data-id="${pack.id}">⚙️ 导出配置</button>
+                ${pack.is_rendered ? `
+                  <button class="dropdown-item export-full-btn" data-id="${pack.id}">📦 导出完整包</button>
+                  <button class="dropdown-item clear-img-btn" data-id="${pack.id}">🧹 清除图片</button>
+                ` : ''}
+                <div class="dropdown-divider"></div>
+                <button class="dropdown-item danger del-pack-btn" data-id="${pack.id}">🗑️ 删除</button>
+              </div>
+            </div>
           </div>
         </div>
       `).join('');
+
+      // 下拉菜单切换事件
+      packGrid.querySelectorAll('.dropdown-toggle').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const menu = btn.nextElementSibling;
+          const isShow = menu.classList.contains('show');
+          container.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('show'));
+          if (!isShow) {
+            menu.classList.add('show');
+          }
+        };
+      });
 
       // 绑定事件
       packGrid.querySelectorAll('.start-btn').forEach(btn => {
@@ -131,6 +150,12 @@ export function renderHub(container, onStartConfig, onOpenProgress, onCreateNewP
       showToast('导入失败: ' + err.message, 'error');
     }
   };
+
+  // 全局点击关闭下拉菜单
+  const handleDocumentClick = () => {
+    container.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('show'));
+  };
+  document.addEventListener('click', handleDocumentClick);
 
   loadPacks();
   return { reload: loadPacks };
