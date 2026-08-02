@@ -61,11 +61,9 @@ export function renderConfig(container, packId, onStartSession, onBack) {
   timeBtns.forEach(btn => {
     btn.onclick = () => {
       timeBtns.forEach(b => {
-        b.classList.remove('btn');
         b.classList.add('btn-secondary');
       });
       btn.classList.remove('btn-secondary');
-      btn.classList.add('btn');
       customTimeInput.value = '';
       selectedTime = parseInt(btn.dataset.val);
     };
@@ -75,7 +73,6 @@ export function renderConfig(container, packId, onStartSession, onBack) {
     const val = parseInt(customTimeInput.value);
     if (!isNaN(val) && val > 0) {
       timeBtns.forEach(b => {
-        b.classList.remove('btn');
         b.classList.add('btn-secondary');
       });
       selectedTime = val;
@@ -86,11 +83,9 @@ export function renderConfig(container, packId, onStartSession, onBack) {
   countBtns.forEach(btn => {
     btn.onclick = () => {
       countBtns.forEach(b => {
-        b.classList.remove('btn');
         b.classList.add('btn-secondary');
       });
       btn.classList.remove('btn-secondary');
-      btn.classList.add('btn');
       customCountInput.value = '';
       selectedCount = parseInt(btn.dataset.val);
     };
@@ -100,7 +95,6 @@ export function renderConfig(container, packId, onStartSession, onBack) {
     const val = parseInt(customCountInput.value);
     if (!isNaN(val) && val >= 0) {
       countBtns.forEach(b => {
-        b.classList.remove('btn');
         b.classList.add('btn-secondary');
       });
       selectedCount = val;

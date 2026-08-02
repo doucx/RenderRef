@@ -1,1 +1,1 @@
-{"meta_version": "1.0", "summary": "[COMMIT] feat(frontend): 为图包卡片添加动态渲染背景、练习数量自定义与会话结算", "type": "plan", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785676750.796375, "duration_ms": 0}}
+{"meta_version": "1.0", "summary": "[WIP] fix(frontend): 修复单张展示时长与数量按钮高亮切换时的布局缩水问题", "type": "plan", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785676924.1339931, "duration_ms": 0}}

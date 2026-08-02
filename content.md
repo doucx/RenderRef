@@ -1,50 +1,145 @@
-好的，我们现在将最近的修改作为一个完整的逻辑单元提交到 Git 仓库中。
+你的分析非常精准！问题的根源在于：
 
-遵循 **脚本与 Git 操作互斥** 的公理级约束，这是一个完全独立、仅包含 Git 相关指令的 `[COMMIT]` 计划。
+在样式表（`style.css`）中，所有的基础按钮样式（如 `padding`, `border-radius`, `display: inline-flex` 等布局和尺寸样式）都绑定在 `.btn` 这个基础类上。而原来的 JS 切换逻辑直接将非高亮按钮的 `btn` 类给**移除**了（`b.classList.remove('btn')`），导致非高亮的按钮失去了所有的基础样式，退化成了默认的、没有内边距的 HTML 小正方形按钮。
 
-## [COMMIT] feat(frontend): 为图包卡片添加动态渲染背景、练习数量自定义与会话结算
+正确的做法是：**保留 `.btn` 类作为所有按钮的基础样式不予移除**，仅通过添加或移除 `.btn-secondary` 辅助类来在“高亮紫色背景”与“灰色边框背景”之间切换。
+
+我将生成一个 Quipu 计划来修复这个按钮样式切换逻辑。
+
+## [WIP] fix(frontend): 修复单张展示时长与数量按钮高亮切换时的布局缩水问题
+
+### 错误分析
+- **现象**：点击参数设置页面上的某个预设按钮后，其他按钮会突然坍塌成极小的无样式正方形。
+- **原因**：JS 联动逻辑中，将未被选中的按钮移除了 `.btn` 类，仅保留 `.btn-secondary`。然而 `.btn-secondary` 仅定义了透明背景色和边框，其基础按钮布局（`padding`, `display`, `border-radius` 等）均由 `.btn` 提供。失去 `.btn` 类导致按钮布局发生坍塌。
 
 ### 用户需求
-用户确认前序所有前端功能改进（练习数量/时长自定义、水平镜像翻转、会话结算画面及图包卡片动态 3D 背景图）运行正确且视觉效果优秀，现要求将这些更改作为一个独立的 Git 提交。
+修复前端参数设置页面在点击“单张展示时长”或“练习数量”预设按钮时，其他按钮发生变形和坍塌的问题，使其保持美观整洁的按钮排版。
 
 ### 评论
-严格遵循 **脚本与 Git 操作互斥** 的公理级约束：由于上一个计划包含了文件系统的实际变更（对前端 `config.js`、`practice.js`、`hub.js` 和 `style.css` 进行了修改），我们在一个完全独立、仅包含 Git 相关指令的 `[COMMIT]` 计划中执行版本提交操作。
+这是一个典型的 CSS 与 JS 类名管理冲突引起的 UI 缺陷。通过保持 `.btn` 基础类名长驻、仅切换 `.btn-secondary` 修饰类名，可以优雅地解决此类问题。
 
 ### 目标
-1. 将所有新修改的前端文件添加到 Git 暂存区。
-2. 按照 Conventional Commits 规范生成结构清晰的 Git Commit 记录。
+1. 修改 `config.js` 中 `timeBtns` 和 `countBtns` 的点击/输入联动逻辑。
+2. 确保在任何情况下都不对这些按钮进行 `.classList.remove('btn')` 或 `add('btn')` 操作，仅控制 `.btn-secondary` 的添加与移除。
 
 ### 基本原理
-按照 Quipu/ACA 运行时协议，文件系统变更与 Git 版本提交必须严格解耦在不同的 Plan 中执行。当前工作区变更已经完成并验证通过，可以安全地进行暂存和提交。
+- 基础样式类名（如 `.btn`）应当作为元素的长期特征。
+- 修饰样式类名（如 `.btn-secondary`）用来覆盖背景色或边框。非选中状态 = 有修饰类；选中高亮状态 = 移除修饰类（回退为紫色背景的主按钮样式）。
 
 ### 标签
-#intent/build #flow/ready #priority/medium #comp/cli #concept/ui #scope/ux #ai/instruct #task/domain/ui #task/object/frontend-enhancement #task/action/git-commit #task/state/end #task/status/completed
+#intent/fix #flow/ready #priority/high #comp/cli #concept/ui #scope/ux #ai/instruct #task/domain/ui #task/object/session-config #task/action/bug-fix #task/state/continue
 
 ---
 
 ### Script
 
-#### Acts 1: 将前端增强变更添加至暂存区并创建提交
+#### Acts 1: 修复 `config.js` 中的按钮类名切换逻辑
+
+通过仅操作 `btn-secondary` 样式类来完成高亮高低态的切换。
 
 ~~~~~act
-git_add
+patch_file
 frontend/src/views/config.js
-frontend/src/views/practice.js
-frontend/src/views/hub.js
-frontend/src/style.css
 ~~~~~
+~~~~~js.old
+  const timeBtns = container.querySelectorAll('.time-btn');
+  timeBtns.forEach(btn => {
+    btn.onclick = () => {
+      timeBtns.forEach(b => {
+        b.classList.remove('btn');
+        b.classList.add('btn-secondary');
+      });
+      btn.classList.remove('btn-secondary');
+      btn.classList.add('btn');
+      customTimeInput.value = '';
+      selectedTime = parseInt(btn.dataset.val);
+    };
+  });
 
-~~~~~act
-git_commit
+  customTimeInput.oninput = () => {
+    const val = parseInt(customTimeInput.value);
+    if (!isNaN(val) && val > 0) {
+      timeBtns.forEach(b => {
+        b.classList.remove('btn');
+        b.classList.add('btn-secondary');
+      });
+      selectedTime = val;
+    }
+  };
+
+  const countBtns = container.querySelectorAll('.count-btn');
+  countBtns.forEach(btn => {
+    btn.onclick = () => {
+      countBtns.forEach(b => {
+        b.classList.remove('btn');
+        b.classList.add('btn-secondary');
+      });
+      btn.classList.remove('btn-secondary');
+      btn.classList.add('btn');
+      customCountInput.value = '';
+      selectedCount = parseInt(btn.dataset.val);
+    };
+  });
+
+  customCountInput.oninput = () => {
+    const val = parseInt(customCountInput.value);
+    if (!isNaN(val) && val >= 0) {
+      countBtns.forEach(b => {
+        b.classList.remove('btn');
+        b.classList.add('btn-secondary');
+      });
+      selectedCount = val;
+    }
+  };
 ~~~~~
-~~~~~text
-feat(frontend): enhance practice sessions with custom inputs, mirror mode, completion summary & card backgrounds
+~~~~~js.new
+  const timeBtns = container.querySelectorAll('.time-btn');
+  timeBtns.forEach(btn => {
+    btn.onclick = () => {
+      timeBtns.forEach(b => {
+        b.classList.add('btn-secondary');
+      });
+      btn.classList.remove('btn-secondary');
+      customTimeInput.value = '';
+      selectedTime = parseInt(btn.dataset.val);
+    };
+  });
 
-- frontend/src/views/config.js: Added custom numeric input fields for single image duration and practice count with reactive button/input synchronization.
-- frontend/src/views/practice.js: Implemented image list slicing by count, horizontal mirror toggle (with 'M' shortcut and UI button), and a session completion summary screen showing elapsed time and drawn count.
-- frontend/src/views/hub.js & style.css: Dynamically injected `--bg-url` CSS variables pointing to the pack's first rendered thumbnail (`cube_000.png`) for rendered packs, styled with a multi-stop dark gradient overlay for optimal text legibility and cover background adjustment.
+  customTimeInput.oninput = () => {
+    const val = parseInt(customTimeInput.value);
+    if (!isNaN(val) && val > 0) {
+      timeBtns.forEach(b => {
+        b.classList.add('btn-secondary');
+      });
+      selectedTime = val;
+    }
+  };
+
+  const countBtns = container.querySelectorAll('.count-btn');
+  countBtns.forEach(btn => {
+    btn.onclick = () => {
+      countBtns.forEach(b => {
+        b.classList.add('btn-secondary');
+      });
+      btn.classList.remove('btn-secondary');
+      customCountInput.value = '';
+      selectedCount = parseInt(btn.dataset.val);
+    };
+  });
+
+  customCountInput.oninput = () => {
+    const val = parseInt(customCountInput.value);
+    if (!isNaN(val) && val >= 0) {
+      countBtns.forEach(b => {
+        b.classList.add('btn-secondary');
+      });
+      selectedCount = val;
+    }
+  };
 ~~~~~
 
 ### 下一步建议
-- **项目打包测试**：可以执行 `npm run build` 确保 Vite 构建产物无任何语法或打包错误。
-- **进行第二阶段**：如果需要，可以继续讨论并实现 Class Mode（阶梯热身模式）或透视专项筛选功能。
+1. 刷新配置页面测试：
+   - 连续点击“15秒”、“30秒”、“60秒”，确认选中的高亮呈紫色，未选中的各按钮依然保持美观的、带有内边距的药丸状边框按钮样式，不再收缩坍塌。
+   - 尝试在自定义输入框输入数值，检查所有预设按钮是否在淡出高亮时保留其按钮轮廓。
+2. 修复完毕后，请通知我为您提交该修复。
