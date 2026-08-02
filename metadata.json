@@ -1,1 +1,1 @@
-{"meta_version": "1.0", "summary": "[COMMIT] feat: 完整实现 RenderRef 核心系统、后端与前端速写练习界面", "type": "plan", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785673301.8759017, "duration_ms": 0}}
+{"meta_version": "1.0", "summary": "[WIP] feat: 编写 RenderRef 项目根目录 README.md", "type": "plan", "generator": {"id": "manual", "tool": "pyquipu-cli"}, "env": {"quipu": "0.1.0", "python": "3.13.5", "os": "linux"}, "exec": {"start": 1785673373.2218437, "duration_ms": 0}}
