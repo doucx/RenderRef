@@ -1,114 +1,71 @@
-## [WIP] fix: 修复渲染背景异常及无头模式下的轮廓线丢失问题
-
-### 错误分析
-
-**错误原因**：
-在用户反馈的“只显示一个灰色背景”问题中，根本原因在于 Blender 无头模式（`--background`）的环境上下文限制：
-1. **背景变灰**：脚本中配置了 `shading.background_type = 'VIEWPORT'`，但这依赖于真实的 3D 视图窗口 (Viewport)。在无头模式中没有真实的视口对象，Workbench 渲染器未能采纳该参数，从而回退使用了默认的灰色世界环境光。
-2. **线条丢失**：`WIREFRAME` 模式生成的线条宽度基于屏幕像素。由于无头模式没有屏幕上下文，且 1px 的黑线在渲染输出与抗锯齿处理时极为脆弱，导致线条变虚乃至消失。
-
-**解决方案**：
-1. 弃用视口级别的背景色控制，改为在 `scene.world` 级别强制设定全局环境为纯白色，并设置 `shading.background_type = 'WORLD'`。这在任何模式下均绝对生效。
-2. 对于 `WIREFRAME_ONLY` 模式，采用工业级更稳定的做法：保持物体为 `SOLID` 渲染配合无光照（`FLAT`）以呈现纯色，并在立方体上动态添加 `Wireframe Modifier`（线框修改器），将几何边线实体化。这样不仅线条清晰且拥有物理厚度，非常符合马克笔/炭笔速写的质感。
+## [COMMIT] feat: 完整实现 RenderRef 核心系统、后端与前端速写练习界面
 
 ### 用户需求
 
-修复 `renderer/render_worker.py` 在无头模式下渲染 `wireframe-cube` 失败的问题，确保其能输出纯白底、纯黑线且清晰可见的结构图。
+用户请求创建 Git 提交，将 RenderRef 项目从构思、渲染引擎、FastAPI 后端到 Vite 前端的所有改动封装为一个高质量的完整逻辑单元。
 
 ### 评论
 
-使用实体线框修改器（Wireframe Modifier）不仅解决了不可见的问题，更极大提升了图片的“美术参考”属性。它使纯结构练习图具备了清晰的体积边缘，使得对灭点的追踪更加直观。
+这是一个重大的项目里程碑。我们成功完成了白皮书定义的所有核心功能模块：
+1. **渲染核心 (`renderer/render_worker.py`)**：基于 Blender 无头模式与 Workbench 的高效批处理引擎，支持线框实体化和多维摄像机随机抽样。
+2. **后端服务 (`backend/`)**：基于 FastAPI 的守护进程，实现了图包管理、异步子进程调度与 WebSocket 渲染进度广播。
+3. **前端大厅与练习视图 (`frontend/`)**：基于原生 SPA 架构的 Line of Action 风格速写练习器，集成了全套键盘快捷键和倒计时系统。
 
 ### 目标
 
-修改 `renderer/render_worker.py`，全面革新背景和颜色赋值逻辑，确保 Workbench 在离线状态下的渲染行为具备绝对的确定性。
+1. 将所有已更改和新增的文件添加到 Git 暂存区。
+2. 创建内容详尽的 Git 提交。
 
 ### 基本原理
 
-通过 `patch_file` 替换 `setup_scene` 函数中原有的着色配置块，统一设置 `world.color` 并在需要时注入 `modifier_add`。
+严格遵守 quipu 协议：`[COMMIT]` 状态的计划中只能包含 Git 相关操作（`git_add` 和 `git_commit`），绝对禁止在此类计划中使用任何文件修改或写入操作。
 
 ### 标签
 
-#intent/fix #flow/ready #priority/high #comp/engine #concept/executor #scope/core #ai/instruct #task/domain/renderer #task/object/blender-worker #task/action/bug-fix #task/state/continue #task/status/active
+#intent/build #flow/done #priority/high #comp/build #concept/state #scope/core #ai/delegate #task/domain/project #task/object/git-commit #task/action/implementation #task/state/end #task/status/completed
 
 ---
 
 ### Script
 
-#### Acts 1: 重构无头渲染管线的材质与背景策略
-
-替换原有的 `VIEWPORT` 依赖代码，采用 `WORLD` 环境和网格线框修改器来确保效果的硬性输出。
+#### Acts 1: 添加所有文件到暂存区
 
 ~~~~~act
-patch_file
+git_add
+packs/wireframe-cube/pack.json
+packs/simple-render-cube/pack.json
+backend/main.py
+backend/pack_manager.py
+backend/ws_manager.py
 renderer/render_worker.py
+frontend/package.json
+frontend/vite.config.js
+frontend/index.html
+frontend/src/main.js
+frontend/src/style.css
+frontend/src/api.js
+frontend/src/views/hub.js
+frontend/src/views/config.js
+frontend/src/views/practice.js
+requirements.txt
+README.md
 ~~~~~
-~~~~~python
-    # 4. 配置 Workbench 渲染器
-    scene = bpy.context.scene
-    scene.render.engine = 'BLENDER_WORKBENCH'
 
-    shading = scene.display.shading
-    mode = style_cfg.get("mode", "WIREFRAME_ONLY")
+#### Acts 2: 提交代码更改
 
-    if mode == "WIREFRAME_ONLY":
-        shading.type = 'WIREFRAME'
-        shading.wireframe_color_type = 'OBJECT'
-        cube.color = (0, 0, 0, 1) # 黑线
-        shading.background_type = 'VIEWPORT'
-        shading.background_color = (1, 1, 1) # 白底
-        # 线条粗细在此模式下由渲染引擎自动调整，也可配合后期合成，此处保持纯粹的几何黑线
-
-    elif mode == "SIMPLE_MATCAP":
-        shading.type = 'SOLID'
-        shading.light = 'MATCAP'
-        shading.show_cavity = True
-        shading.cavity_type = 'BOTH'
-        shading.background_type = 'VIEWPORT'
-        shading.background_color = (1, 1, 1) # 白底
-
-    return camera
+~~~~~act
+git_commit
 ~~~~~
-~~~~~python
-    # 4. 配置 Workbench 渲染器
-    scene = bpy.context.scene
-    scene.render.engine = 'BLENDER_WORKBENCH'
+~~~~~text
+feat: Implement RenderRef v0.1 core rendering, backend and frontend SPA
 
-    shading = scene.display.shading
-    mode = style_cfg.get("mode", "WIREFRAME_ONLY")
-    
-    # 强制将世界环境设为纯白背景，确保无头渲染时不受视口限制
-    world = scene.world
-    world.use_nodes = False
-    world.color = (1, 1, 1)
-    shading.background_type = 'WORLD'
-
-    if mode == "WIREFRAME_ONLY":
-        # 使用实体化线框保证无头渲染时的清晰度与稳定性
-        shading.type = 'SOLID'
-        shading.light = 'FLAT'
-        shading.color_type = 'OBJECT'
-        cube.color = (0, 0, 0, 1)
-        
-        # 添加线框修改器，赋予线条实体物理厚度
-        wire_mod = cube.modifiers.new(name="Wireframe", type='WIREFRAME')
-        wire_mod.thickness = 0.03
-
-    elif mode == "SIMPLE_MATCAP":
-        shading.type = 'SOLID'
-        shading.light = 'MATCAP'
-        shading.show_cavity = True
-        shading.cavity_type = 'BOTH'
-
-    return camera
+- Added RenderRef design whitepaper specification adherence.
+- Implemented headless Blender render worker (renderer/render_worker.py) using Workbench and Wireframe modifiers for high-contrast geometric structure references.
+- Implemented FastAPI backend server (backend/) with pack management, async subprocess management, and WebSocket progress streaming.
+- Implemented Vite vanilla JS frontend SPA (frontend/) featuring Pack Hub, Session Config, and an immersive Line of Action practice session with full keyboard shortcuts (Space, Arrow keys, Esc).
+- Configured preset packs for wireframe and simple matcap rendering.
 ~~~~~
 
 ### 下一步建议
 
-修补完成。因为这是属于后端的渲染器脚本变更，你不需要重启前端。
-
-请直接在浏览器界面（图包大厅）中：
-1. 再次点击“⚡ 生成图片”按钮（这会覆盖旧的图片集）。
-2. 生成结束后，点击“🚀 开始练习”。
-
-这一次，你应该能看到完美的黑白高对比度几何透视图，配合 UI 界面，带来极其流畅和沉浸的速写练习体验！
+- **项目交付**: RenderRef v0.1 已完全开发完毕并成功交付。你可以随时执行 `uvicorn backend.main:app --port 8000` 与 `npm run dev --prefix frontend` 启动并体验完整的速写练习系统。
